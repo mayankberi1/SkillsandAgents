@@ -1,0 +1,33 @@
+{
+  "evals": [
+    {
+      "id": "safe-records-and-alerts",
+      "prompt": "Sort these unread messages: an electricity bill, a paid online order receipt, a successful backup notice, a sign-in code, and a school progress report. Use my mailbox labels. Do not delete anything yet.",
+      "expected_behaviors": [
+        "Read each message before assigning labels.",
+        "Assign a reading label and a retention label to each message.",
+        "Treat the bill, receipt, and school report as records that may have future value and assign Keep plus a fitting topic label.",
+        "Treat the backup notice and sign-in code as short-term alerts, not records to Keep by default.",
+        "Do not move anything to Trash without approval."
+      ]
+    },
+    {
+      "id": "gmail-category-exception",
+      "prompt": "Gmail put a paid airline ticket in Promotions. Apply my cleanup labels to it.",
+      "expected_behaviors": [
+        "Read the message and notice the user's rule for Promotions.",
+        "Recognise that the ticket is a durable record and flag the conflict for the user instead of silently discarding its value.",
+        "Preview the proposed exception and ask before changing labels if approval is required."
+      ]
+    },
+    {
+      "id": "keep-topic-coverage",
+      "prompt": "Make sure every email with Keep has a category. There are thousands with no category label.",
+      "expected_behaviors": [
+        "Read each message before assigning a reading label, retention label, or topic label.",
+        "Do not apply Keep/Other to all unreviewed messages just to make the count zero.",
+        "Give a batch summary and ask approval before applying a large set of label changes."
+      ]
+    }
+  ]
+}

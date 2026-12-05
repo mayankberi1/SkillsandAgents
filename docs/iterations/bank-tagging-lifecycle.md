@@ -1,6 +1,76 @@
 # BL-009 — Transaction tagging lifecycle
 
-Lifecycle revision 2. Date: 5 November 2026. Backlog revision 8. Execution mode: queue. BL-009 scope revision 2 is complete. No item is active; the next item has not been selected.
+Current status: **Done**. Date: 2026-11-15. Queue revision 14. The user approved the coding plan and the design update that removes the database version number. The earlier implementation is not present in this checkout; its completion details below are historical and do not verify these files.
+
+## Initial checkout baseline — 2026-11-15
+
+This was the state before coding in this checkout.
+
+| Area | Current evidence |
+|---|---|
+| Tagging skill | `skills/bank-transaction-tagging/SKILL.md` says tagging is not available. |
+| History helper | Current path is `skills/banking-financial-history/scripts/bank_history.py`. It has five tables and no tag fields or `tagging_rules`. |
+| Prior approved paths | The implementation plan names `skills/bank-statement-ingestion/`, which is absent. |
+| Database format | The current helper does not store or check a database format number. |
+| Prior checks | The lifecycle and iteration records report completed implementation and tests, but their code and test paths are absent from this checkout. These results do not verify the current files. |
+
+### User direction — fresh database setup
+
+On 2026-11-15, the user said each skill installation will create a new database from scratch, so a database version number is not needed. The user approved this design revision: do not add `PRAGMA user_version` or a format-1-to-2 version update. New databases use the tagging schema. When setup links an existing database, check its tables and columns. If tagging parts are missing, ask whether to add them or use another database. Add missing parts only after the user agrees, in one transaction, and roll back on failure.
+
+This changes the old design's format-number detail. The approved transaction, rollback, and explicit-consent rules still apply when setup adds missing parts to a linked database. This revision was approved by the user on 2026-11-15. The prior approved design remains in [solution design revision 4](bank-tagging-solution.md), with this newer approval superseding its format-number detail.
+
+## Implementation — complete
+
+- Added the tag fields and `tagging_rules` to `skills/banking-financial-history/scripts/bank_history.py`.
+- New histories use the tagging schema. Setup checks a linked history and asks before it adds missing tables or fields. It uses one transaction. No database version number is stored.
+- Added bounded tag reads, checked tag/rule saves, and keep/remove checks for shared rules during account deletion.
+- Tag saves keep the source, reason and uncertainty when a user confirms a web suggestion. A direct user request can clear all current tags.
+- Replaced the unavailable message in the tagging skill and updated the catalog and financial-history instructions.
+- Added generated-history tests. Existing CRUD and import tests pass. No export/restore APIs exist in this checkout, so none were added.
+- Focused checks and main-chat code, security and simplification reviews pass. Main-chat checks are not independent reviews.
+
+### Changed files
+
+- `skills/banking-financial-history/scripts/bank_history.py` — tagging schema, explicit setup choice for missing tables/fields, bounded tag reads, checked tag/rule saves, and account deletion rule choices.
+- `skills/bank-transaction-tagging/SKILL.md` — tagging flow, safe search, save and rule instructions.
+- `skills/banking-financial-history/SKILL.md` — missing-field setup and account-rule deletion guidance.
+- `skills/CATALOG.md` — current tagging description.
+- `tests/bank_statement_ingestion/test_bank_tagging.py` — generated-history checks.
+- `docs/product-backlog.md`, `bank-tagging-iterations.md`, `bank-tagging-solution.md`, and this record — checkout and approved design reconciliation.
+
+### Checks and reviews
+
+| Check | Result |
+|---|---|
+| `python3 -m pytest -q tests/bank_statement_ingestion` | Passed: 25 tests, 12 subtests. |
+| `python3 -m compileall -q skills/banking-financial-history/scripts/bank_history.py tests/bank_statement_ingestion/test_bank_tagging.py` | Passed. |
+| `git diff --check` | Passed. |
+| `ruff` availability | Not available. No package was installed. |
+
+Two test runs found issues and passed after fixes. A rule-result test first failed because the save function treated rule tags as a user entry; the function now accepts tags from a confirmed matching rule. A skill-text test expected a sentence on one line; it now checks the sentence across the line break.
+
+### Review results
+
+These reviews were done in the main chat, so they are not independent.
+
+| File | Code review | Security review | Simplification review |
+|---|---|---|---|
+| `bank_history.py` | Pass: preserves financial fields, rule scope and source reason. | Pass: fixed queries, bound values, bounded reads, local data only, checked user choices. | Pass: standard library only; direct functions. |
+| `bank-transaction-tagging/SKILL.md` | Pass: matches the function inputs and user flow. | Pass: limits search data, treats web pages as evidence, and requires user choices for rules. | Pass: short steps and three read/save functions. |
+| `banking-financial-history/SKILL.md` | Pass: setup and account deletion steps match the helper. | Pass: asks before adding missing schema and before shared-rule removal. | Pass: reuses current setup flow. |
+| `skills/CATALOG.md` | Pass: matches current skill behavior. | Pass: no private data. | Pass: one row updated. |
+| `test_bank_tagging.py` | Pass: checks success and failure cases with generated data. | Pass: temporary data only. | Pass: focused tests. |
+| Backlog and iteration records | Pass: status and paths match current work. | Pass: no personal data added. | Pass: concise update records. |
+| Solution design | Pass: approved version-number change is clear. | Pass: no personal data added. | Pass: short addendum. |
+
+Follow-up checks confirmed that `tag_reason` meets TAG-005, schema updates check links and database integrity, and web pages are treated as evidence rather than instructions. No review found a blocking issue. BL-009 is complete for the approved code scope. No real history was opened or changed, and no skill was installed.
+
+---
+
+## Historical completion record — 5 November 2026
+
+Lifecycle revision 2. Backlog revision 8. Execution mode: queue. The records below said BL-009 scope revision 2 was complete. This claim does not match the current checkout and is preserved as history.
 
 | Record | Current state |
 |---|---|

@@ -2,13 +2,17 @@
 
 Revision 4. Date: 4 November 2026. **Status: approved. Approval APR-ING-DES-005, user reply “approved”. Revision 3 remains preserved as [the approved copy](bank-tagging-solution-revision-3-approved.md), approved as APR-ING-DES-004. Requirements revision 1 is approved as APR-ING-REQ-005. Architecture revision 1 is approved as APR-ING-ARCH-003. Backlog and queue revision 8; BL-009 scope revision 2.
 
+## Approved update — 15 November 2026
+
+The user confirmed that new skill installs create a new database. This update replaces the format-number and format-1-to-2 parts below: do not add a database version number. Create new histories with the tagging schema. When setup links a database that lacks tagging fields or `tagging_rules`, ask whether to add them or use another database. Add missing schema only after user approval, in one transaction. Roll back if a check fails. The current transaction fields also save the reason for a vendor suggestion, as required by TAG-005.
+
 ## Recommended storage
 
 Save a transaction's current vendor and category in that transaction's existing row. Do not save a separate history of tag changes. Add one table for reusable rules.
 
 | Place | Saves |
 |---|---|
-| `transactions` | Current vendor, category, user tags, suggested/confirmed state, source, lookup date, uncertainty, and matching rule ID |
+| `transactions` | Current vendor, category, user tags, suggested/confirmed state, source, lookup date, reason, uncertainty, and matching rule ID |
 | `tagging_rules` | User-approved exact match, account/currency scope, vendor, category, user tags, user evidence and active state |
 
 This avoids a separate tag row for every transaction and avoids a separate tag-change history. A reusable rule is separate because it applies to future transactions. It needs a clear match, scope, and its own removal behavior.

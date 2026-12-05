@@ -1,6 +1,6 @@
 # Skills & Agents Collection
 
-A curated collection of **21 AI agent skills** (following the [Agent Skills open standard](https://github.com/anthropics/agent-skills)) and **25 LangChain-compatible Python tools** for integration with major AI coding agents.
+The collection has **24 curated AI agent skills** (excluding the `software-development-*` workflow skills) that follow the [Agent Skills open standard](https://github.com/anthropics/agent-skills). It also has **25 LangChain-compatible Python tools** for integration with major AI coding agents.
 
 ## Contents
 
@@ -18,18 +18,21 @@ Each subdirectory follows the Agent Skills open standard: a top-level `SKILL.md`
 | 7 | `doc-coauthoring` | Collaborative document co-authoring workflows |
 | 8 | `docx` | Microsoft Word (.docx) document handling |
 | 9 | `frontend-design` | Front-end UI/UX design patterns |
-| 10 | `gmail` | Gmail sign-in, search, message reading, and confirmed label changes |
-| 11 | `internal-comms` | Internal communications drafting and templates |
-| 12 | `mcp-builder` | MCP (Model Context Protocol) server builder |
-| 13 | `rss-reader` | rss aggregation and summarisation |
-| 14 | `pdf` | PDF reading, extraction and generation |
-| 15 | `pptx` | Microsoft PowerPoint (.pptx) presentation handling |
-| 16 | `skill-creator` | Create new agent skills (SKILL.md format) |
-| 17 | `slack-gif-creator` | Slack GIF creation workflows |
-| 18 | `theme-factory` | Theme generation and customization |
-| 19 | `web-artifacts-builder` | Web-based artifact builders |
-| 20 | `webapp-testing` | Web application testing workflows |
-| 21 | `xlsx` | Microsoft Excel (.xlsx) spreadsheet handling |
+| 10 | `gmail` | Gmail search and reading, confirmed label and message changes, attachment saving, plain-text drafts, and confirmed one-at-a-time sending |
+| 11 | `google-auth-provider` | Shared Google sign-in and credential management for Google service skills |
+| 12 | `internal-comms` | Internal communications drafting and templates |
+| 13 | `mcp-builder` | MCP (Model Context Protocol) server builder |
+| 14 | `news-collector` | Gather and organize news from RSS feeds |
+| 15 | `pdf` | PDF reading, extraction and generation |
+| 16 | `pptx` | Microsoft PowerPoint (.pptx) presentation handling |
+| 17 | `skill-creator` | Create new agent skills (SKILL.md format) |
+| 18 | `skill-settings-provider` | Shared non-secret settings for skills |
+| 19 | `slack-gif-creator` | Slack GIF creation workflows |
+| 20 | `theme-factory` | Theme generation and customization |
+| 21 | `user-profile` | Save, read, and update user profile details |
+| 22 | `web-artifacts-builder` | Web-based artifact builders |
+| 23 | `webapp-testing` | Web application testing workflows |
+| 24 | `xlsx` | Microsoft Excel (.xlsx) spreadsheet handling |
 
 > **Note:** Most skills in this collection originate from [Anthropic's official skills repository](https://github.com/anthropics/agent-skills). They are licensed under Apache-2.0, which is MIT-compatible for redistribution with attribution.
 

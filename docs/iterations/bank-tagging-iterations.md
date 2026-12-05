@@ -2,6 +2,10 @@
 
 Revision 4. Updated 5 November 2026. **Steps 1 and 2 are complete.** Step 1 approval APR-TAG-IT1-001. Step 2 approval APR-TAG-IT2-001, user reply “approved to proceed”. The user also approved local storage without encryption for the initial version as APR-TAG-STORE-001. Revisions 2–3 and prior decisions remain in history. BL-009 scope 2; backlog and queue revision 8. Requirements revision 2 is approved as APR-ING-REQ-006. Architecture revision 1 is approved as APR-ING-ARCH-003. Solution design revision 4 is approved as APR-ING-DES-005. BL-001 is Done.
 
+## Current checkout plan — 15 November 2026
+
+The paths and completion claims below describe an earlier checkout. They do not verify the current files. The current work uses `skills/banking-financial-history/scripts/bank_history.py`, `skills/bank-transaction-tagging/SKILL.md`, `skills/banking-financial-history/SKILL.md`, `skills/CATALOG.md`, and generated tests in `tests/bank_statement_ingestion/test_bank_tagging.py`. The user approved removing the database version number: new histories use the tagging schema; setup asks before it adds missing schema to a linked history and checks links and database integrity. Vendor suggestions save their reason and uncertainty. See the [current lifecycle record](bank-tagging-lifecycle.md) for coding and review evidence.
+
 ## Current assignment
 
 Coordinator checkpoint: [step 1 checklist](bank-tagging-step-1-coordinator-plan.md) and [step 2 checklist](bank-tagging-step-2-coordinator-plan.md). Step 1 implementation and independent reviews are complete. The user accepted local storage without encryption for the initial version. No saved history was opened or changed.
