@@ -1,6 +1,6 @@
 # Skills & Agents Collection
 
-The collection has **24 curated AI agent skills** (excluding the `software-development-*` workflow skills) that follow the [Agent Skills open standard](https://github.com/anthropics/agent-skills). It also has **25 LangChain-compatible Python tools** for integration with major AI coding agents.
+The collection has **11 curated AI agent skills** (excluding the `software-development-*` workflow skills) that follow the [Agent Skills open standard](https://github.com/anthropics/agent-skills). It also has **19 LangChain-compatible Python tools** for integration with major AI coding agents.
 
 ## Contents
 
@@ -9,30 +9,17 @@ Each subdirectory follows the Agent Skills open standard: a top-level `SKILL.md`
 
 | # | Skill | Description |
 |---|---|---|
-| 1 | `academy-guide` | Academy onboarding and course guidance |
-| 2 | `algorithmic-art` | Algorithmic art generation |
-| 3 | `banking-financial-history` | Import and reconcile statements; query saved history; tag transactions with vendors, categories and user rules |
-| 4 | `brand-guidelines` | Brand consistency checks and guidelines |
-| 5 | `canvas-design` | Canvas-based visual design |
-| 6 | `discernment-nudge` | Quality review nudges and discernment prompts |
-| 7 | `doc-coauthoring` | Collaborative document co-authoring workflows |
-| 8 | `docx` | Microsoft Word (.docx) document handling |
-| 9 | `frontend-design` | Front-end UI/UX design patterns |
-| 10 | `gmail` | Gmail search and reading, confirmed label and message changes, attachment saving, plain-text drafts, and confirmed one-at-a-time sending |
-| 11 | `google-auth-provider` | Shared Google sign-in and credential management for Google service skills |
-| 12 | `internal-comms` | Internal communications drafting and templates |
-| 13 | `mcp-builder` | MCP (Model Context Protocol) server builder |
-| 14 | `news-collector` | Gather and organize news from RSS feeds |
-| 15 | `pdf` | PDF reading, extraction and generation |
-| 16 | `pptx` | Microsoft PowerPoint (.pptx) presentation handling |
-| 17 | `skill-creator` | Create new agent skills (SKILL.md format) |
-| 18 | `skill-settings-provider` | Shared non-secret settings for skills |
-| 19 | `slack-gif-creator` | Slack GIF creation workflows |
-| 20 | `theme-factory` | Theme generation and customization |
-| 21 | `user-profile` | Save, read, and update user profile details |
-| 22 | `web-artifacts-builder` | Web-based artifact builders |
-| 23 | `webapp-testing` | Web application testing workflows |
-| 24 | `xlsx` | Microsoft Excel (.xlsx) spreadsheet handling |
+| 1 | `banking-financial-history` | Import and reconcile statements; query saved history; tag transactions with vendors, categories and user rules |
+| 2 | `docx` | Microsoft Word (.docx) document handling |
+| 3 | `gmail` | Gmail search and reading, confirmed label and message changes, attachment saving, plain-text drafts, and confirmed one-at-a-time sending |
+| 4 | `gmail-mailbox-manager` | Organise and maintain a mailbox with the user's labels: reading and retention labels, topic labels for records, and safe cleanup proposals |
+| 5 | `google-auth-provider` | Shared Google sign-in and credential management for Google service skills |
+| 6 | `news-collector` | Gather and organize news from RSS feeds |
+| 7 | `pdf` | PDF reading, extraction and generation |
+| 8 | `pptx` | Microsoft PowerPoint (.pptx) presentation handling |
+| 9 | `skill-settings-provider` | Shared non-secret settings for skills |
+| 10 | `user-profile` | Save, read, and update user profile details |
+| 11 | `xlsx` | Microsoft Excel (.xlsx) spreadsheet handling |
 
 > **Note:** Most skills in this collection originate from [Anthropic's official skills repository](https://github.com/anthropics/agent-skills). They are licensed under Apache-2.0, which is MIT-compatible for redistribution with attribution.
 
@@ -46,25 +33,20 @@ LangChain Core `@tool`-decorated Python modules compatible with any LangChain-ba
 | 3 | `calendar.py` | Calendar operations (create, list, query) |
 | 4 | `data.py` | General data manipulation |
 | 5 | `database.py` | Database query interface |
-| 6 | `fetch_text_from_url.py` | Fetch plain text from a URL |
-| 7 | `finance.py` | Financial data and calculations |
-| 8 | `flights.py` | Flight search and booking queries |
-| 9 | `generic.py` | General-purpose utility tool |
-| 10 | `gmail.py` | Gmail operations |
-| 11 | `hotels.py` | Hotel search and booking |
-| 12 | `map.py` | Map and geolocation queries |
-| 13 | `maths.py` | Mathematical calculations |
-| 14 | `mcp_client.py` | MCP client for tool calling |
-| 15 | `mcp_server.py` | MCP server implementation |
-| 16 | `media_organiser.py` | Media file organisation |
-| 17 | `memory.py` | Agent memory operations |
-| 18 | `password.py` | Password management helpers |
-| 19 | `payments.py` | Payment processing queries |
-| 20 | `rss_reader.py` | RSS feed reading |
-| 21 | `tasks.py` | Task management |
-| 22 | `text_summariser.py` | Text summarisation |
-| 23 | `user_profile.py` | User profile operations |
-| 24 | `weather.py` | Weather data queries |
+| 6 | `finance.py` | Financial data and calculations |
+| 7 | `flights.py` | Flight search and booking queries |
+| 8 | `generic.py` | General-purpose utility tool |
+| 9 | `hotels.py` | Hotel search and booking |
+| 10 | `map.py` | Map and geolocation queries |
+| 11 | `maths.py` | Mathematical calculations |
+| 12 | `mcp_client.py` | MCP client for tool calling |
+| 13 | `mcp_server.py` | MCP server implementation |
+| 14 | `media_organiser.py` | Media file organisation |
+| 15 | `memory.py` | Agent memory operations |
+| 16 | `password.py` | Password management helpers |
+| 17 | `payments.py` | Payment processing queries |
+| 18 | `tasks.py` | Task management |
+| 19 | `weather.py` | Weather data queries |
 
 ### Installers (`installers/`)
 Platform-specific installer scripts for deploying skills to various agent runtimes. See [docs/PLATFORMS.md](docs/PLATFORMS.md) for details.
