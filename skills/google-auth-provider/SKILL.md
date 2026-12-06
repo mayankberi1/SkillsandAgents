@@ -41,6 +41,7 @@ credential reader after `get_token` reports `ready`.
 | `gmail` | `read` | `gmail.readonly` | Search, read messages, and list labels. |
 | `gmail` | `label_change` | `gmail.modify` | Change labels, archive, star, create drafts, and send confirmed messages. |
 | `tasks` | `read_write` | `tasks` | Grants read and write access. The Google Tasks skill currently uses it to list task lists and read tasks. |
+| `calendar` | `read_write` | `calendar.calendarlist.readonly`, `calendar.events`, `calendar.events.freebusy` | Grants event read and write access and lets the Calendar skill list calendars and read busy times. BL-020 makes read calls only. |
 
 Do not request `label_change` unless the user asks to change labels, archive,
 star, create a draft, or send a message, and has approved the broader Gmail

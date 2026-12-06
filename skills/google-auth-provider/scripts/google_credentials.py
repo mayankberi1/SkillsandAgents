@@ -17,6 +17,11 @@ KEYRING_ACCOUNT = "default"
 GMAIL_READ = "https://www.googleapis.com/auth/gmail.readonly"
 GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify"
 TASKS_READ_WRITE = "https://www.googleapis.com/auth/tasks"
+CALENDAR_PERMISSIONS = frozenset({
+    "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/calendar.events.freebusy",
+})
 NATIVE_BACKEND_MODULES = (
     "keyring.backends.SecretService",
     "keyring.backends.kwallet",

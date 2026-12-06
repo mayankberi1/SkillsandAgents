@@ -22,6 +22,7 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 
 from google_credentials import (
+    CALENDAR_PERMISSIONS,
     GMAIL_MODIFY,
     GMAIL_READ,
     KEYRING_ACCOUNT,
@@ -39,6 +40,7 @@ SCOPES = {
         "label_change": frozenset({GMAIL_MODIFY}),
     },
     "tasks": {"read_write": frozenset({TASKS_READ_WRITE})},
+    "calendar": {"read_write": CALENDAR_PERMISSIONS},
 }
 
 
@@ -81,6 +83,8 @@ def _safe_scopes(scopes: set[str]) -> list[str]:
             names.append("gmail.modify")
         elif scope == TASKS_READ_WRITE:
             names.append("tasks")
+        elif scope in CALENDAR_PERMISSIONS:
+            names.append(scope.rsplit("/", 1)[-1])
         else:
             names.append("other_approved_scope")
     return names
