@@ -24,11 +24,13 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 
 KEYRING_SERVICE = "google-workspace-gmail"
 KEYRING_ACCOUNT = "default"
+TASKS_READ_WRITE = "https://www.googleapis.com/auth/tasks"
 SCOPES = {
     "gmail": {
         "read": frozenset({"https://www.googleapis.com/auth/gmail.readonly"}),
         "label_change": frozenset({"https://www.googleapis.com/auth/gmail.modify"}),
-    }
+    },
+    "tasks": {"read_write": frozenset({TASKS_READ_WRITE})},
 }
 GMAIL_READ = "https://www.googleapis.com/auth/gmail.readonly"
 GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify"
@@ -117,6 +119,8 @@ def _safe_scopes(scopes: set[str]) -> list[str]:
             names.append("gmail.readonly")
         elif scope == GMAIL_MODIFY:
             names.append("gmail.modify")
+        elif scope == TASKS_READ_WRITE:
+            names.append("tasks")
         else:
             names.append("other_approved_scope")
     return names

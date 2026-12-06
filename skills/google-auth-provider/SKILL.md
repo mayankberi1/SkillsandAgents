@@ -34,12 +34,13 @@ The script returns JSON status only. `get_token` prepares or refreshes the
 saved credential. It does not return a token. A service script reads the same
 OS keyring entry after `get_token` reports `ready`.
 
-## Allowed Gmail profiles
+## Allowed Google profiles
 
 | Service | Profile | Permission | Use |
 |---|---|---|---|
 | `gmail` | `read` | `gmail.readonly` | Search, read messages, and list labels. |
 | `gmail` | `label_change` | `gmail.modify` | Change labels, archive, star, create drafts, and send confirmed messages. |
+| `tasks` | `read_write` | `tasks` | Grants read and write access. The Google Tasks skill currently uses it to list task lists and read tasks. |
 
 Do not request `label_change` unless the user asks to change labels, archive,
 star, create a draft, or send a message, and has approved the broader Gmail
