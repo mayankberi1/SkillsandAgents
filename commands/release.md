@@ -28,4 +28,4 @@ Unverified mandatory safeguards or failing criteria block a ready verdict. Missi
 
 ## Approval requirements
 
-Preparation does not authorise publication; Git and source control are exclusively user-managed.
+This command authorises release preparation only. Merge, deployment, and publication require separate authorisation.

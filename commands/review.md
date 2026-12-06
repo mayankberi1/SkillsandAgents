@@ -20,7 +20,7 @@ Load software-development-testing, software-development-code-review, software-de
 
 ## Outputs
 
-Check reports, per-file security table and completion blockers.
+Use the checks and findings format in the shared development completion summary. Keep Testing, Code review, Security review, and Simplification review separate. Include each finding's status, the per-file security table, and completion blockers.
 
 ## Failure conditions
 

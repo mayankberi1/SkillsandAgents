@@ -13,7 +13,7 @@ After coding, run this review automatically with testing, code review and securi
 
 ## Procedure
 
-Perform this assessment each iteration. Look for unused layers, speculative interfaces/classes, duplication, unnecessary dependencies and indirect flows. Compare simpler alternatives against required correctness/security/accessibility/verification. Make only authorised minor in-scope reductions; propose larger changes. Re-run relevant tests for changed behaviour paths.
+Compare the actual diff with the existing feature, its related callers, and its approved shared owner. Search beyond the edited files for another implementation of the same rule. Check whether an ordinary correction would need edits in more than one place. If a follow-on feature is already approved, check what it would need to add. Compare any new component with a direct call or a small change to the owner. Record concrete duplication or unnecessary layers as findings with file references and the smallest safe correction. Make authorised in-scope reductions and propose larger changes. Re-run checks for changed behaviour and retain the required safeguards.
 
 ## Outputs and boundaries
 

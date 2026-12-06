@@ -28,4 +28,4 @@ Ambiguous stage or inability to determine affected scope. Report the blocker and
 
 ## Approval requirements
 
-No file restoration, deletion or expanded scope is authorised; source control remains user-managed.
+This command authorises an update to the task record only. File restoration, deletion, scope expansion and Git changes require separate authorisation.

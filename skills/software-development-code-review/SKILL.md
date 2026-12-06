@@ -13,7 +13,7 @@ Review actual changes against requirements and design. Inputs: Approved before/a
 
 Assess the shared coding standard explicitly: shortest complete change, reuse of existing code, clear names and flow, focused responsibilities, pragmatic SOLID use, and comments only where needed. Identify unrequested features, dependencies, abstractions, wrappers, options, configuration, boilerplate, weak edge-case handling and concrete readability problems. Recommend simpler alternatives without arbitrary style enforcement.
 
-Reconcile the complete new/modified/deleted file inventory with actual files and approved before/after evidence; request missing comparisons from the user without operating source control. Read surrounding code and tests. Assess correctness, scope, architecture and dependency direction, SOLID, maintainability and missing verification. Distinguish confirmed defects from concerns. Report location, severity, evidence and recommended remediation; never silently edit.
+Reconcile the complete new, modified, and deleted file inventory with the approved baseline. Use read-only Git comparisons when available and report missing evidence. Leave commits, pushes, and pull requests to the implementation workflow. Read surrounding code and tests. Assess correctness, scope, architecture and dependency direction, SOLID, maintainability and missing verification. Distinguish confirmed defects from concerns. Report location, severity, evidence and recommended remediation; never silently edit.
 
 ## Outputs and boundaries
 
