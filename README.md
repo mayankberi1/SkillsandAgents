@@ -1,6 +1,6 @@
 # Skills & Agents Collection
 
-The collection has **11 curated AI agent skills** (excluding the `software-development-*` workflow skills) that follow the [Agent Skills open standard](https://github.com/anthropics/agent-skills). It also has **19 LangChain-compatible Python tools** for integration with major AI coding agents.
+The collection has **12 curated AI agent skills** (excluding the `software-development-*` workflow skills) that follow the [Agent Skills open standard](https://github.com/anthropics/agent-skills). It also has **19 LangChain-compatible Python tools** for integration with major AI coding agents.
 
 ## Contents
 
@@ -20,6 +20,7 @@ Each subdirectory follows the Agent Skills open standard: a top-level `SKILL.md`
 | 9 | `skill-settings-provider` | Shared non-secret settings for skills |
 | 10 | `user-profile` | Save, read, and update user profile details |
 | 11 | `xlsx` | Microsoft Excel (.xlsx) spreadsheet handling |
+| 12 | `review-surrogate` | Apply the user's review judgment to routine design and trade-off decisions inside approved scope; escalates hard gates |
 
 > **Note:** Most skills in this collection originate from [Anthropic's official skills repository](https://github.com/anthropics/agent-skills). They are licensed under Apache-2.0, which is MIT-compatible for redistribution with attribution.
 
@@ -60,17 +61,31 @@ Platform-specific installer scripts for deploying skills to various agent runtim
 
 ## Backlog-driven development
 
-Use the skills and command prompts for the coding workflow. The main chat runs each stage and shows its result, evidence, open issues and next step. It stops at each approval gate. The command prompts do not assign work to specialist agents. Existing skill installers do not automatically register command prompts; add them to your harness as commands for the main agent.
+Use the skills and command prompts for the coding workflow. The main chat runs each stage and shows its result, evidence, open issues and next step. The review surrogate applies your recorded preferences to routine choices and eligible stage decisions. A separate assistant can review changes when the user and environment allow it. Existing skill installers do not automatically register command prompts; add them to your harness as commands for the main agent.
 
 - `/backlog <direction>`: load `software-development-workflow` and `software-development-requirements` to inspect project evidence, research sources and prepare a ranked backlog. Show the draft and exact revision for approval before requirements work.
-- `/plan <feature or backlog ID>`: load `software-development-workflow` and `software-development-requirements` to match or save the requested feature, then prepare requirements, applicable designs and an iteration plan in visible stages. Wait for approval at each gate.
-- `/plan next backlog item` or `/plan next feature`: process the approved queue sequentially through development and verification, stopping for existing approvals.
-- `/implement <iteration ID>`: load `software-development-coding` after the user approves the iteration.
-- `/review <iteration ID>`: load `software-development-testing`, `software-development-code-review`, `software-development-code-simplification` and `software-development-security` in the main chat. These checks are not independent reviews.
+- `/plan <feature or backlog ID>`: load `software-development-workflow` and `software-development-requirements` to match or save the requested feature, then prepare requirements, applicable designs and an iteration plan in visible stages. Use the shared workflow approval rules.
+- `/plan next backlog item` or `/plan next feature`: select work from the approved queue using the saved execution mode.
+- `/implement <iteration ID>`: load `software-development-coding` and `review-surrogate` and follow the shared workflow decisions.
+- `/review <iteration ID>`: load `software-development-testing`, `software-development-code-review`, `software-development-code-simplification`, `software-development-security` and `review-surrogate`. Checks start automatically after coding and run in parallel when possible.
 
-The target project's `docs/product-backlog.md` stores feature IDs, rank, scope, evidence, approvals, status, stage and lifecycle links. The main chat maintains the record when its tool access permits. Backlog approval does not replace later approvals. A direct feature request handles only that feature; saved queue state resumes through the approval, next and resume commands. Test, code and security checks run in the main chat. They are not independent reviews.
+The target project's `docs/product-backlog.md` stores feature IDs, rank, scope, evidence, approvals, status, stage and lifecycle links. The main chat maintains the record when its tool access permits. Backlog approval does not replace later approvals. A direct feature request handles only that feature; saved queue state resumes through the approval, next and resume commands. The review report identifies who performed each check.
 
 The shared rules live in `skills/software-development-workflow/SKILL.md`. Each command names the task skills to load. Task skills describe how to do their work; command prompts set the task and order. Tool permissions remain in the harness and are not enforced by skills.
+
+Use `review-surrogate` to answer routine design and trade-off questions with the user's judgment inside approved scope. It records its decisions as AI surrogate decisions with reasons and escalates scope changes, material architecture, new dependencies, security risks, destructive actions and releases.
+
+To start several features together:
+
+1. Run `/backlog <direction>`. Ask for the number of features you want. Approve the list or the feature IDs you want to pursue.
+2. Run `/implement parallel BL-041 BL-042 BL-043`, using your approved IDs. This starts requirements, applicable architecture and design, planning, coding, and checks for the named features. A separate agent handles each eligible feature when agent slots are available. Each feature gets a branch from `main` and its own Git worktree. After checks pass, the agent pushes the branch and opens a pull request into `main`.
+3. Answer questions that need your judgment. The review surrogate applies your preferences to routine decisions, and independent work continues while a feature waits. Use `/status` to see progress.
+
+### Deliver an epic
+
+1. Run `/backlog epic <outcome>` to propose an epic and its features. Approve the epic outcome and the feature scopes you want.
+2. Run `/implement epic EP-001` with the approved epic ID. The main chat starts eligible features using the parallel workflow. Each feature keeps its own branch and pull request.
+3. Run `/status EP-001` to see progress, open decisions, and pull requests. Run the implement command again to resume after a decision or merge. The epic closes after its required changes reach `main` and the combined outcome passes its checks.
 
 ## Installation
 

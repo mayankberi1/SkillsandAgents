@@ -16,7 +16,7 @@ Identified paused/interrupted iteration and accessible authorised project files.
 
 ## Behaviour
 
-Load software-development-debugging. Read the record and inspect actual file/session state. Compare progress, changed files and invalidated approvals. Reconcile `docs/product-backlog.md`, active item/revision, saved single/queue mode and linked evidence. Show the reconstruction and wait for user confirmation before continuing. Resume active work before selecting another item; preserve queue state and approval gates.
+Load software-development-debugging. Read the record and inspect actual file/session state. Compare progress, changed files and invalidated approvals. Reconcile the named record with the backlog and linked evidence. In parallel mode, confirm ownership and dependencies again. Show the reconstruction and wait for user confirmation before continuing. Resume only the selected feature. Preserve queue order in queue mode and approval rules in all modes.
 
 ## Outputs
 

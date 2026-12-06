@@ -16,7 +16,7 @@ Before design work, identify material decisions and ask the user focused questio
 
 Specify responsibilities, APIs, data models, validation and error paths. Evaluate classes/interfaces/composition/inheritance only where meaningful. Assess all five SOLID principles and genuine pattern opportunities. Diagram significant classes/interactions/data transformations/storage/trust boundaries without redundant views. Verify design fits scope and existing code.
 
-List every affected or new file and its purpose. For each file, list the new or changed functions, classes, interfaces, types, and other key code structures, and state the purpose of each. Mark existing structures separately from new ones. If implementation details remain uncertain, state that clearly instead of inventing names. Include the main inputs, outputs, responsibilities and links between the structures. Present this file and code structure list, contracts, flows, states and decisions as part of the complete design. Wait for design approval before iteration planning or coding starts.
+List every affected or new file and its purpose. For each file, list the new or changed functions, classes, interfaces, types, and other key code structures, and state the purpose of each. Mark existing structures separately from new ones. If implementation details remain uncertain, state that clearly instead of inventing names. Include the main inputs, outputs, responsibilities and links between the structures. Present this file and code structure list, contracts, flows, states and decisions as part of the complete design. Apply the shared workflow rules for user and surrogate decisions before iteration planning or coding.
 
 ## Outputs and boundaries
 

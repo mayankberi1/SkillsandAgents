@@ -16,7 +16,7 @@ Concrete symptoms/evidence and inspectable project.
 
 ## Behaviour
 
-Load software-development-debugging. Separate diagnosis from a fix that changes approved scope. Reproduce the problem. Make a fix only when the current approval covers it, then check the fix and related behaviour. Stop when the attempt limit is reached and show the blocker.
+Load software-development-debugging. When the issue concerns active feature work, resolve its record before editing or saving evidence. Separate diagnosis from a fix that changes approved scope. Reproduce the problem. Make a fix only when the current approval covers it, then check the fix and related behaviour. Stop when the attempt limit is reached and show the blocker.
 
 ## Outputs
 

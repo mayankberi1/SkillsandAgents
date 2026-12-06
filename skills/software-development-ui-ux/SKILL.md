@@ -13,7 +13,7 @@ Specify user journeys and accessible screen interactions. Inputs: Approved requi
 
 Follow the collaborative discovery rules in software-development-workflow. Ask about users, tasks, accessibility, devices and preferences; discuss representative journeys and state transitions. Brainstorm interaction options or useful wireframes with the user and confirm behaviour rather than inventing material experience choices.
 
-Map journeys to screens and navigation. Specify normal/loading/empty/error states, input validation and recovery. Include accessibility and responsive requirements. Use wireframes when they resolve uncertainty; no mandatory prototype. Define observable acceptance behaviour and request applicable UI approval.
+Map journeys to screens and navigation. Specify normal/loading/empty/error states, input validation and recovery. Include accessibility and responsive requirements. Use wireframes when they resolve uncertainty; no mandatory prototype. Define observable acceptance behaviour and apply the shared workflow rules for user and surrogate decisions.
 
 ## Outputs and boundaries
 

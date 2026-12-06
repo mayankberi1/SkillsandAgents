@@ -18,7 +18,7 @@ Before analysis, identify the material choices and ask the user focused question
 Analyse boundaries, dependency direction, reuse, technology, patterns, security/scalability and drift; compare at least two credible material alternatives.
 Discuss consequential choices with the user under the shared questioning policy. Clarify scale, reliability, security/privacy, deployment, existing integrations, operational ownership, budget and technology constraints as applicable. Brainstorm credible alternatives and concrete failure scenarios; make trade-offs understandable and confirm priorities before recommending a material decision.
 
-Trace components, data flow and reuse. Compare at least two credible alternatives for material choices across complexity, security, scalability and ownership. Check dependency direction and cycles. Evaluate patterns and SOLID pragmatically. Document significant decisions and aligned Mermaid component diagrams. Present the result and wait for approval before the next stage.
+Trace components, data flow and reuse. Compare at least two credible alternatives for material choices across complexity, security, scalability and ownership. Check dependency direction and cycles. Evaluate patterns and SOLID pragmatically. Document significant decisions and aligned Mermaid component diagrams. Present the result and follow the shared workflow rules for architecture decisions.
 
 ## Outputs and boundaries
 

@@ -12,9 +12,9 @@ Read applicable central AGENTS.md; this capability grants no additional authoris
 
 ## Procedure
 
-Follow the shared coding standard in software-development-workflow. Before editing, ask about unresolved coding choices, show the affected files and detailed proposed changes, and wait for approval of the coding stage. Stop and ask the user to resolve a material design gap before implementing dependent behaviour.
+Follow the shared coding standard in software-development-workflow. Before editing, ask about unresolved coding choices, show the affected files and detailed proposed changes, and record the coding plan decision under the shared workflow. Stop and ask the user to resolve a material design gap before implementing dependent behaviour.
 
-Confirm authorisation and approved file baseline. Trace relevant code before editing. Select the smallest complete change that remains easy to read; write meaningful behavioural tests, using test-first reproduction for defects where feasible. Implement only after coding-stage approval. Run only approved checks. Inspect the diff for scope drift; reconcile docs and report evidence. Then present the next stage for approval. Do not describe main-chat checks as independent.
+Confirm authorisation and approved file baseline. Trace relevant code before editing. Select the smallest complete change that remains easy to read; write meaningful behavioural tests, using test-first reproduction for defects where feasible. Implement only after coding-stage approval. Run only approved checks. Inspect the diff for scope drift; reconcile docs and report evidence. Then start the checks defined in the shared workflow. Do not describe main-chat checks as independent.
 
 ## Outputs and boundaries
 

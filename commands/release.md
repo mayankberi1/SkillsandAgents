@@ -16,7 +16,7 @@ Identified version and complete iteration/test/review evidence.
 
 ## Behaviour
 
-Load software-development-release. Assess readiness, breaking contracts, version and docs. Propose a version, changelog and readiness report. Do not run source-control or publication actions.
+Load software-development-release. Identify the features in the proposed release and reconcile each record with the change set. Assess readiness, breaking contracts, version and docs. Propose a version, changelog and readiness report. Do not run source-control or publication actions.
 
 ## Outputs
 

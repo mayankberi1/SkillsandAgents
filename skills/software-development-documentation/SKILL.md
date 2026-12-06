@@ -13,7 +13,7 @@ Reconcile concise product/design/iteration docs with actual work. Inputs: Actual
 
 Maintain only applicable roadmap/backlog/design/iteration records. Reference requirement IDs rather than separate exhaustive matrices. Align Mermaid components, classes, sequences and data/trust flows with actual code; include meaningful error paths. Record significant ADRs only when warranted. Reconcile discrepancies and approval revisions; propose backlog updates without changing existing entries unauthorised.
 
-Reconcile `docs/product-backlog.md` with linked requirements, designs, iterations, approvals and verification using the shared product backlog contract in software-development-workflow. The main chat maintains the backlog when the environment permits. Preserve IDs and history; report conflicts before dependent work.
+Reconcile `docs/product-backlog.md` with linked requirements, designs, iterations, approvals and verification using the shared product backlog contract in software-development-workflow. Use each feature record for stage evidence. In parallel mode, the designated backlog writer reconciles the shared index. Preserve IDs and history; report conflicts before dependent work.
 
 ## Outputs and boundaries
 
