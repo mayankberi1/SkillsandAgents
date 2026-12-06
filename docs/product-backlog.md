@@ -1,14 +1,14 @@
 # Product backlog
 
-**Revision 190 · 2026-12-06.** Build a digital assistant from individual skills. Memory gives it a shared record of the user’s activity and its own actions. The final epic connects skills.
+**Revision 201 · 2026-12-06.** Build a digital assistant from individual skills. Memory gives it a shared record of the user’s activity and its own actions. The final epic connects skills.
 
-**Current work:** BL-027 is first by user request. Requirements revision 1 is approved. [Architecture revision 1](#bl-027-architecture-revision-1) awaits approval. The approved queue is revision 20. The table groups work by epic. **Queue rank** records the approved rank. An em dash means the record has no rank or dependency in that column.
+**Current work:** BL-020 has a coding plan and waits for BL-052, the shared Google credential reader. The user approved delivery and asked to separate credentials from the Tasks feature. BL-027 depends on BL-052. BL-028 is the next Tasks feature after BL-027. The approved queue is revision 20. The table groups work by epic. **Queue rank** records the approved rank. An em dash means the record has no rank or dependency in that column.
 
 ## Epics and features
 
 | Epic | Feature | Description | Status | Stage | Scope rev. | Queue rank | Depends on |
 |---|---|---|---|---|---:|---:|---|
-| EP-06 Tasks | BL-027 Read Google Tasks | Find task lists and read their tasks. | Ready | [Architecture approval pending](#bl-027-architecture-revision-1) | 1 | 31 | — |
+| EP-06 Tasks | BL-027 Read Google Tasks | Find task lists and read their tasks. | Blocked | [Waiting for the shared reader](#separate-credential-and-tasks-delivery) | 1 | 31 | BL-052 |
 | EP-06 Tasks | BL-028 Create and update Google Tasks | Save a task or change its title, notes, due date, or position. | Ready | Requirements | 1 | 32 | BL-027 |
 | EP-06 Tasks | BL-041 Capture tasks from several sources | Accept tasks from the user or find actions and dates in source material, starting with Gmail. Keep source references and decide when inferred tasks need review. | Proposed | Discovery | 3 | — | BL-028 for saving |
 | EP-06 Tasks | BL-029 Complete and remove Google Tasks | Mark a task complete or remove a selected task. | Ready | Requirements | 1 | 33 | BL-027 |
@@ -17,9 +17,9 @@
 | EP-05 Memory | BL-049 Use relevant memory for requests and actions | Find context by meaning, source, date, and connection. Give relevant records to the assistant and other skills and respect the source’s access. | Proposed | Discovery | 2 | — | BL-039 |
 | EP-05 Memory | BL-050 Track changes and relationships | Link records that update, support, or contradict each other. Keep current and past states and show the evidence for changes and inferences. | Proposed | Discovery | 2 | — | BL-039 |
 | EP-05 Memory | BL-051 Record assistant actions | Record successful, failed, and skipped actions. Link actions to their requests, affected records, and results. | Proposed | Discovery | 1 | — | BL-039 |
-| EP-04 Calendar | BL-020 Read Calendar | Find events and availability in a date range, including recurring occurrences. The access proposal still needs a decision. | Blocked (parked) | [Architecture](iterations/calendar-events-read-lifecycle.md) | 1 | 24 | — |
-| EP-04 Calendar | BL-021 Create and change events | Add or edit events. Guest notifications, reminders, and recurrence details remain open. | Ready | Requirements | 1 | 25 | — |
-| EP-04 Calendar | BL-022 Cancel events and manage invitations | Cancel selected events or respond to invitations as requested. | Ready | Requirements | 1 | 26 | — |
+| EP-04 Calendar | BL-020 Read Calendar | Find events and availability in a date range, including recurring occurrences. Use the approved shared Google sign-in. | Blocked | [Coding](iterations/calendar-events-read-lifecycle.md#shared-reader-delivery-checkpoint) | 1 | 24 | BL-052 |
+| EP-04 Calendar | BL-021 Create and change events | Create or edit one non-recurring event. Show the target and guest notices before confirmation. | Ready | Requirements | 2 | 25 | BL-020 |
+| EP-04 Calendar | BL-022 Cancel events and manage invitations | Cancel one non-recurring event or reply to one non-recurring invitation. Show the event and action before confirmation. | Ready | Requirements | 2 | 26 | BL-020 |
 | EP-07 Scheduling | BL-042 Decide how scheduled work runs | Compare reminders, recurring actions, and actions that start after an event. Decide where runs happen, what access they need, and how to pause or retry them. | Proposed | Discovery | 3 | — | — |
 | EP-08 Drive | BL-023 Find Drive files | Search Drive and inspect matching files. | Ready | Requirements | 1 | 27 | — |
 | EP-08 Drive | BL-024 Download and export Drive files | Retrieve files in a suitable format for another skill. | Ready | Requirements | 1 | 28 | BL-023 |
@@ -39,6 +39,7 @@
 | EP-02 Banking | BL-009 Tag transactions and identify merchants | Apply vendor names, categories, and user tags with reusable rules. | Done | [Complete](iterations/bank-tagging-lifecycle.md) | 2 | 2 | BL-001 |
 | EP-02 Banking | BL-015 Expose financial database operations | Let the assistant read and manage financial records through the approved database functions. | Done | Complete | 5 | 15 | BL-001 |
 | Shared skills | BL-033 Provide shared Google sign-in | Manage one Google authorization for supported skills through the operating system keyring. | Done | [Complete](iterations/google-auth-provider-lifecycle.md) | 3 | 37 | — |
+| Shared skills | BL-052 Share the Google credential reader | Keep keyring validation and access-token preparation in the Google sign-in provider. Use that reader from Gmail and make it available to other Google skills. | Blocked | [Pull request needs GitHub sign-in](#separate-credential-and-tasks-delivery) | 1 | — | BL-033 |
 | Shared skills | BL-034 Provide shared settings | Save and retrieve non-secret settings for skills. | Done | [Complete](iterations/skill-settings-provider-lifecycle.md) | 1 | 17 | — |
 | Shared skills | BL-035 Correct the README skill list | Align the README skill list with the repository. | Done | Complete | 1 | 21 | — |
 | EP-01 Connect skills | BL-044 Call skills together | Let skills pass results to each other. Run dependent calls in order and independent calls at the same time. Show results and retry without repeating completed changes. | Proposed | Discovery | 2 | — | — |
@@ -82,7 +83,168 @@ flowchart LR
 
 **Expected files and checks:** Add the Tasks skill instructions, scripts, and tests. Extend the shared provider instructions, scope map, and tests. Add the skill to the existing catalog and README. The solution design will specify the exact files and interfaces. Test saved permission reuse, preservation of existing Gmail access, incomplete consent, pagination, and partial results with sample responses. No source code or live account was changed.
 
-**Approval pending:** BL-027 architecture revision 1. After approval, prepare the solution design.
+**Architecture decision:** The user chose one read-and-write grant on 2026-12-06 and told the assistant to proceed with EP-06. The main chat recorded that decision and reused the approved shared sign-in architecture. No other material choice was open.
+
+### BL-027 design and iteration plan revision 1
+
+**User flow:** Find lists by asking the Tasks skill to list them. Resolve a unique name to a list ID. Ask if a name matches multiple lists or the required list is unclear. The user can ask for multiple lists or all lists. Show open tasks by default and include notes or completed tasks when asked. Distinguish an empty list from an inaccessible list. Treat returned titles and notes as content from Google.
+
+**Command and data contracts:** The `google_tasks.py` script provides `lists` and `tasks`. The `tasks` command takes repeated `--list-id` options or `--all-lists`. Optional flags include `--include-completed` and `--include-notes`. Return JSON with list and task IDs, titles, task status, and dates. Include notes only on request. Report a safe per-list error and continue with other lists if one fails. Report success, partial success, or failure. Read every page, keep one result per ID, and report a repeated page token as a failed read. `showCompleted` and `showHidden` are both true when the user asks for completed tasks. [Google task list method](https://developers.google.com/workspace/tasks/reference/rest/v1/tasklists/list), [Google task read method](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list), [Google task fields](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks).
+
+**Files and code:** Add `skills/google-tasks/SKILL.md`, `scripts/google_tasks.py`, `scripts/tasks_auth.py`, and `tests/test_google_tasks.py` under the skill directory. The command script has `list_task_lists`, `list_tasks`, a shared page reader, a task field selector, and a `main` command handler. `tasks_auth.credentials_for_use` checks the approved scope and returns a token-only credential from a supported native keyring. In `skills/google-auth-provider/scripts/auth_provider.py`, extend `SCOPES` and `_safe_scopes` for `tasks` / `read_write`. Update its `SKILL.md` and `tests/test_auth_provider.py`, plus `README.md` and `skills/CATALOG.md`. Use the same package versions as the Gmail read skill. Keep provider consent, refresh, and credential writes in the existing provider. Keep the standalone Tasks reader separate from the empty LangChain tool and the Gmail skill.
+
+**Checks:** Test the command with sample paginated replies, duplicate IDs, empty and missing lists, failed pages, completed tasks, dates, notes, mixed results, and credentials. Exercise Tasks scope addition to a saved Gmail grant in the shared provider tests. Check the diff, Python syntax, scope, credential handling, and code simplicity. The plan requires no live data, credential changes, or live Google consent. Baseline `637d4a3`.
+
+**Review-surrogate decision:** The main chat accepted solution design revision 1 and iteration plan revision 1. The file list covers the approved feature and existing provider boundary. The plan uses existing dependencies, covers all five requirements, and leaves write operations to their own backlog items. The user previously requested planning and implementation of Tasks first. The surrogate accepted the coding plan for BL-027 only.
+
+### BL-027 verification and completion
+
+- **Testing:** Passed 155 tests across Google Tasks, shared Google sign-in, and the Gmail read and auth tests. The successful invocation was `uv run --offline --no-project --python 3.13 python -m pytest -q -p no:cacheprovider skills/google-tasks/tests skills/google-auth-provider/tests skills/gmail/tests/test_auth.py skills/gmail/tests/test_gmail.py`. It used the pinned direct packages from the read-only local cache on `PYTHONPATH`. The initial install attempt hit a cache error. The first run that reached test execution found two over-permissive test doubles, which were corrected before the passing run. The check covered all five requirements using samples. The bundled Google client also constructed both expected read requests without sending them.
+- **Code review:** The main chat checked list and task pagination, duplicate IDs, completed task flags, date output, and partial results. The skill asks about ambiguous list names and sends exact list IDs to the script. Changed Python files passed syntax checks and `git diff --check` passed.
+- **Security review:** The Tasks script makes only list calls and returns safe errors. Its credential reader uses the supported native keyring and builds an access-token-only credential. The provider change registers and reports the approved scope and has a test for preserving the Gmail grant. Test files use sample values. The skill instructions treat task content as data and require the provider's consent process. The catalog, README, and backlog list the feature without adding account access.
+- **Simplification review:** The page reader serves both list methods. The skill follows the existing provider design and uses a small task-specific credential reader to keep installed skill directories independent. The CLI accepts list IDs and leaves name selection in the skill instructions.
+- **Completion:** The review surrogate accepted BL-027. The main chat performed the checks. They were not independent. The skill was not installed into a user harness, and no live account was accessed. BL-028 is the next Tasks feature and still has its existing requirements stage.
+
+### BL-027 follow-up design finding
+
+**Fixed and verified locally · Simplification and design.** The original Tasks and Gmail readers repeated the native keyring check, token parsing, and expiry handling. The approved Google sign-in requirements assign authentication code to the shared provider. The previous review checked the Tasks reader against its local design and missed that earlier decision. The branch now has one shared credential reader. The main checkout retains the original local changes. [Approved sign-in requirements](iterations/google-auth-provider-lifecycle.md#requirements-and-acceptance-criteria).
+
+**Approved correction:** The user approved adding the Gmail reader and tests to the correction. Put one in-process reader in the provider and use it from Gmail and Tasks. Keep each caller's required permission as an input. Preserve the existing keyring entry, consent and refresh flow, error codes, and token safety. Compare the installation paths and verify that each installed skill can call the reader.
+
+**Design and coding plan:** Reuse the provider's keyring checks and scope comparison in a small provider module used by both clients. The current install scripts place Google skills in sibling directories, so each client can use the module directly. Keeping the local readers would require three edits to change keyring validation. A command that returns a token would expose it to shell output. One provider module keeps the validation in one place and passes a short-lived credential only within the Python process. Keep the provider's command and Tasks and Gmail command contracts. Remove the two former reader files. The main chat accepted this plan under the review-surrogate rules.
+
+**Files and checks:** The correction covers the provider's instructions, script, shared credential module and tests, the Gmail reader, caller and tests, and the Tasks reader, caller, instructions and tests. The pull request also carries the locally verified BL-027 skill and its catalog entries. Verify the existing Gmail read and modify scopes, Tasks access, denied or expired grants, the shared keyring, safe error output, and installed sibling skill discovery. Feature branch `codex/bl-027-shared-google-credentials` uses `origin/main` at `ddb0952` in `/tmp/bl-027-shared-google-credentials`. Other work remains outside the feature branch.
+
+**Verification and delivery:** Local commit `99705d5` includes only BL-027 and its approved correction. The main chat ran the following checks. The reviews were not independent.
+
+- **Testing — Passed:** 158 focused offline tests across Tasks, the provider, and Gmail auth, read and setup. The first run found three failures caused by an expiry format the old Gmail reader accepted. The shared reader now accepts it and all 158 tests passed. Tests also ran both scripts from temporary installed sibling skill folders. The separate Gmail network-check test file imports a module absent on the branch baseline. No live account was used.
+- **Code review — Passed:** The provider and both service scripts use one keyring entry and the same scope checks. The service commands and error codes are preserved. Syntax and Git diff checks passed.
+- **Security review — Passed:** The shared reader validates the native keyring, required permission, and token expiry. It returns an access-token-only credential within Python. The provider retains consent and refresh. No open finding in the reviewed change.
+- **Simplification review — Fixed and verified:** Both service scripts call one reader in the provider. The earlier Gmail reader moved to the provider, and the separate Tasks reader is absent from the branch. Changing the saved credential lookup now requires one code change.
+- **Delivery — Blocked:** Automatic approval review rejected the branch push. Its reason was that the GitHub destination was not verified as trusted and approval of the code correction did not clearly authorise sending it there. No pull request exists for this feature branch. Next decision is explicit approval to push this commit to `mayankberi1/SkillsandAgents` and open its pull request into `main`.
+
+### Separate credential and Tasks delivery
+
+The user approved delivery to `mayankberi1/SkillsandAgents` and asked to separate the two changes. BL-052 scope 1 covers the approved provider and Gmail work. It gets a separate branch from `origin/main` at `ddb0952`. BL-027 retains the Tasks skill, its Google permission, tests, and catalog entries. It will use the shared reader after BL-052 reaches `main`. The original combined branch and its test record remain available as evidence.
+
+- **BL-052 credentials:** Commit `9397d57` was pushed to `origin/codex/bl-052-google-credentials`. The credentials-only diff changes the provider and Gmail. The main chat ran 149 focused offline tests and confirmed one credential reader and no Tasks scope in this branch. `git diff --check` passed. Git confirmed the remote branch and found no pull request ref for the commit. The terminal has SSH access for Git operations and no GitHub CLI or HTTPS credential to create the pull request. [Pull request form](https://github.com/mayankberi1/SkillsandAgents/pull/new/codex/bl-052-google-credentials).
+- **BL-027 Tasks:** The diff between `9397d57` and the already tested combined commit `99705d5` contains the Tasks skill, its scope, tests, and catalog entries. `git apply --check /tmp/bl-027-tasks-only.patch` passed against the credentials branch. The fetched `origin/main` still points to `ddb0952`. Wait until BL-052 reaches `main`, then apply and verify this diff on a fresh branch from the target branch.
+
+## EP-05 Memory discovery draft 3
+
+**Status:** Proposed. Backlog revision 195 follows the user’s direction to make Memory a shared record for any AI harness, with explicit support for LangChain Deep Agents. Draft 3 replaces the Codex-only first proposal. Drafts 1 and 2 record earlier options.
+
+**Outcome.** Every connected harness sends the messages, actions, outcomes, and delegated work that it can expose with permission. Memory records the source activity, updates what it knows from that evidence, and returns relevant context to any connected agent before it plans or acts. This gives the user continuity across chats, agents, and apps. A Memory skill can give the user direct controls to inspect, correct, and forget records.
+
+| Part | Proposed job |
+|---|---|
+| Connection to each harness | Send user and assistant messages, tool requests and outcomes, and subagent activity. Identify the harness, session, agent, parent task when known, and event. Use the harness’s supported event stream, plugin, or hooks. |
+| Shared event history | Keep the activity and its source information. Link actions to their requests and results. Handle retries without duplicates and report missing coverage per harness. |
+| Shared knowledge | Use evidence to add or correct facts, keep changes over time, and mark inferences. A failed action records an attempt. A confirmed result can also update the state of the affected record. |
+| Recall | Give agents relevant facts and prior actions before they plan or act. Show the source and apply the user’s access rules across harnesses. |
+
+**What any harness means.** Use one shared interface for capture and recall. An integration can capture only what the app exposes with permission. Publish which event types each integration captures, which it can import later, and which it cannot see. For example, a tool-only MCP connection can offer recall or explicit writes. Automatic capture requires the app to send its events. [MCP architecture](https://modelcontextprotocol.io/docs/learn/architecture), [Agent Client Protocol session updates](https://agentclientprotocol.com/protocol/prompt-turn), [Codex hook coverage](https://learn.chatgpt.com/docs/hooks#tool-coverage).
+
+**First proposed delivery.** Use Deep Agents and one different harness with the same event format and Memory store. Recommend OpenCode as the second harness because this repository already supports it and OpenCode documents server plugins. Deep Agents documents separate streams for its main agent and each subagent, including their messages, tool calls, and output. Check the actual events in the target versions. The Agent Client Protocol could provide a common connection for compatible apps. Check it against the direct integrations before selecting it. [Deep Agents subagent streams](https://docs.langchain.com/oss/python/deepagents/subagents#streaming), [OpenCode plugins](https://opencode.ai/docs/build/plugins/), [supported installation targets](PLATFORMS.md).
+
+**First end-to-end check.** Tell Deep Agents where to file house repairs. Let a subagent create a test task. In the second harness, ask what happened. Memory should return the preference and the task result, with a link to the originating chat and subagent action. Repeat with a failure and a retry. Verify that the failed attempt stays in the history, that it never appears as a completed task, and that event replay creates no duplicates. Report which events each harness could supply. No live integration has been tested.
+
+**Approval proposal.** BL-039 candidate scope 6 covers the shared record and the two-harness proof. Use BL-051 for the full action history, BL-049 for recall across skills, BL-050 for changes and conflicting evidence, and BL-048 for past records and connected data sources. The backlog preserves the existing IDs and queue. Before scope approval, confirm the second harness and the policy for original content, credentials, private chats, and retention. This repository distributes skills and tools. Decide where a shared Memory process belongs during architecture.
+
+## EP-05 Memory discovery draft 2 (history)
+
+**Status:** Proposed. Backlog revision 194 records the user's direction to check every chat message and action for a memory update. Draft 2 replaces the save-on-request proposal for the first release. Draft 1 remains below for reference.
+
+**Proposed approach.** Use automatic event capture and a shared Memory component. Each event goes to Memory, which decides whether to add a fact, update a fact, record an action result, or leave memory as it is. Keep a source reference with each saved update. A skill gives the user commands to inspect, correct, or forget memory.
+
+| Option | What it covers |
+|---|---|
+| Skill | Gives the user direct control. It runs when called and cannot provide automatic coverage on its own. |
+| Hooks | Observe user prompts, the last assistant message at turn end, and supported tool calls and results. Codex documents gaps for hosted tools such as web search. |
+| Agent event stream | A client that uses Codex App Server can receive user messages, assistant commentary and replies, and supported action events with results. Access from the current desktop app still needs verification. |
+
+**Evidence.** Codex documents `UserPromptSubmit`, `Stop`, and tool hooks. It also documents which tools bypass these hooks. App Server documents separate items for user messages, assistant messages, and tool actions. These findings come from public documentation. The main chat did not run event capture or inspect live chat data. [Codex hooks](https://learn.chatgpt.com/docs/hooks#tool-coverage), [Codex App Server](https://learn.chatgpt.com/docs/app-server#items).
+
+**First proposed item.** BL-039 candidate scope 5 checks automatic capture in one Codex project and sends user messages, assistant messages, and available tool results to Memory. Measure coverage before choosing hooks alone or adding an event stream. Use a normal reply, a progress message, a successful tool call, a failed tool call, and an interrupted turn. Check that repeated delivery creates one record and that known gaps appear in the result. For example, a successful task creation can update memory from the tool result. A failed attempt can record a failure. A message with no lasting information can leave memory as it is.
+
+**Related items.** BL-051 owns the full action history, including skipped actions and links to the affected records. BL-048 owns past records and capture from connected sources. BL-049 owns recall for other skills. BL-050 owns broader changes and conflicts. The existing item IDs and queue entries still apply.
+
+**Open decisions.** Start with local Codex Desktop in one project, or include other apps and devices in the first release? Should Memory keep a copy of each original event, or keep selected updates with references to the originals? Confirm whether inferred facts can update memory automatically or need review. Those choices affect access, retention, and the first release's coverage.
+
+**Earlier approval proposal.** BL-039 candidate scope 5 in backlog revision 194. Draft 3 is the current proposal.
+
+## EP-05 Memory discovery draft 1 (history)
+
+**Status:** Proposed. Backlog revision 192 adds this draft to revision 191. The user confirmed broad capture from connected sources and a model that links records. This draft proposes a first release for one user on one computer. The user still needs to choose how the first release saves records and where it can use them. [Prior Memory decisions](product-backlog-history.md#research-to-use-during-shaping).
+
+### Proposed delivery order within Memory
+
+| Rank | Item | Proposed result |
+|---:|---|---|
+| 1 | BL-039 · candidate scope 4 | Save records on request and find them in a later chat. Show their source and date when available. Let the user correct or forget them. Link records the user identifies as related. |
+| 2 | BL-049 · scope 2 | Find relevant memory for the assistant and other skills. Show which records it used and check access before use. |
+| 3 | BL-050 · scope 2 | Track changes and conflicts. Show the current fact, its history, and the source for each claim. |
+| 4 | BL-051 · scope 1 | Record what the assistant did, including failed and skipped actions. Link the result to the request and affected record. |
+| 5 | BL-048 · scope 2 | Start full source capture with one approved source. Gmail is the proposed pilot because the repository already has a Gmail read skill. Report the date range, gaps, and failures. Check that a repeated import creates no duplicate records. Expand to other approved sources after the pilot. |
+
+### Candidate scope for BL-039 revision 4
+
+- **Problem and outcome.** Users repeat notes, preferences, and decisions across chats. Give them a way to save these records, find them with source references, and control their future use.
+- **First release.** Save items when the user asks. Store notes, preferences, decisions, and references the user supplies. Give each item an ID. Record when the user saved it and its source and source date when available. Let the user link two items, search and list saved items, correct an item, and forget it. Reuse existing profile information where appropriate and avoid saving a second copy of the same profile fact. [User profile skill](../skills/user-profile/SKILL.md).
+- **First check.** Save a note about a house repair and link it to a preference for the Home task list. In another chat on the same computer, find the note and follow the link to the preference. Correct the list name and check that search returns the new value. Forget the preference and check that search and linked records stop returning it. The original source keeps its own copy, if it has one.
+- **Later items.** BL-049 handles recall for other skills. BL-050 handles broader change history and conflicts. BL-051 handles action records. BL-048 handles automatic capture, past records, and imports. Keep account credentials outside Memory. Storage format and service choice remain open.
+
+### Evidence and limits
+
+- The repository has a Markdown-based User Profile skill and an empty `tools/memory.py` file. The five existing Memory items cover the proposed work. Keep their IDs and use BL-039 for the first release. [User Profile skill](../skills/user-profile/SKILL.md), [Memory tool](../tools/memory.py), [prior feature list](product-backlog-history.md#feature-list).
+- Supermemory documents source records, derived facts, and relationships that track updates. ChatGPT documents user controls for correction and deletion and explains what can remain in the original source. These examples inform the proposal to keep evidence links and show the effect of “forget.” [Supermemory](https://supermemory.ai/product/), [ChatGPT Memory](https://help.openai.com/en/articles/8590148-memory-in-chatgpt).
+- Claude Code documents project memory across sessions. LangChain documents memory across chats with storage groups that can use a user or organization ID. These examples inform the questions about project access and storage. [Claude Code memory](https://code.claude.com/docs/en/memory), [LangChain long-term memory](https://docs.langchain.com/oss/python/langchain/long-term-memory).
+- The main chat reviewed repository records and public documentation. Search quality, import coverage, source access after disconnection, and deletion from stored copies still need verification. No live system or account was tested.
+
+### Decisions and approval proposal
+
+1. Should the first release save on request, import selected Gmail messages and link them to tasks, or start full capture from one source? The draft recommends saving on request to check the memory controls first.
+2. Should memory work on one computer across chats or across devices from the first release? The draft recommends one computer.
+3. Before BL-048 approval, decide which Gmail records and dates to include, whether to keep source copies, and what happens when access ends or the user forgets an item.
+
+The original approval proposal was **BL-039 scope revision 4 in EP-05 Memory discovery draft 1, backlog revision 192**. Draft 2 is the current proposal.
+
+## EP-04 Calendar revision 4 approval
+
+On 2026-12-06, the user approved EP-04 revision 4, BL-021 scope 2, and BL-022 scope 2 as proposed in discovery draft 1, backlog revision 193. Revision 196 records the approval. The epic requires BL-020 scope 1 and both approved write scopes. BL-021 and BL-022 are Ready at Requirements and depend on verification of BL-020. Queue revision 20 continues at the existing ranks.
+
+The user asked to proceed to the next stage and chose one grant for reading and writing. Revision 197 records BL-020 requirements revision 2 and architecture revision 2 as approved. BL-020 is active at solution design. [BL-020 decision record](iterations/calendar-events-read-lifecycle.md#access-decision-and-architecture-completion).
+
+## EP-04 Calendar discovery draft 1 (history)
+
+Backlog revision 193 added this draft to revision 192. It proposed EP-04 revision 4, based on [EP-04 revision 3](product-backlog-history.md#proposed-epic-order). See the [approval record](#ep-04-calendar-revision-4-approval) for current status.
+
+**Outcome:** Find events and available time in Google Calendar. Create or change a selected event, cancel an event the user can cancel, and reply to an invitation for the signed-in user.
+
+### Proposed delivery order within Calendar
+
+| Rank | Approved queue rank | Item | Proposed result |
+|---:|---:|---|---|
+| 1 | 24 | BL-020 · scope 1 | Search the calendars Google lists for the signed-in account. Show events and recurring occurrences in the requested dates. Show busy times as “unnamed” when details are unavailable. Verify this read before either write item. [Approved requirements](iterations/calendar-events-read-requirements.md). |
+| 2 | 25 | BL-021 · candidate scope 2 | Create or edit one non-recurring event on a calendar the user can change. Support timed and all-day events. Show the target and any guest notifications before confirmation. Use the calendar's default reminders for new events and keep existing reminders on edits. Depends on BL-020. |
+| 3 | 26 | BL-022 · candidate scope 2 | Cancel one non-recurring event the user can cancel, or accept, decline, or mark Maybe on one non-recurring invitation for the signed-in user. Show the event and action before confirmation. Depends on BL-020. |
+
+**Proposed completion check:** Read a date range with timed, all-day, and recurring events. Check that Calendar shows each occurrence in range and identifies a calendar it could not read. On test calendars, create and edit one event, cancel a selected event, and reply to an invitation. Read back each result and check which guests received notices.
+
+### Evidence and limits
+
+- The current backlog has three Calendar items. BL-020 has approved requirements and is parked at architecture. BL-021 and BL-022 are Ready at scope 1. The BL-020 lifecycle names BL-036 as active when Calendar was parked. The current backlog records BL-027 as complete and BL-028 as the next Tasks feature. [BL-020 lifecycle](iterations/calendar-events-read-lifecycle.md).
+- CALR-007 calls for read-only Google permissions. The later access plan follows the user's request to prepare for future event creation and proposes a permission that also allows edits and deletions. The plan keeps BL-020's actions read-only. Resolve the difference before approving architecture revision 2. The shared sign-in provider in this workspace has Gmail and Tasks profiles. `tools/calendar.py` is empty. [Approved requirements](iterations/calendar-events-read-requirements.md), [pending access plan](iterations/calendar-events-read-architecture.md), [shared sign-in code](../skills/google-auth-provider/scripts/auth_provider.py), [Calendar tool file](../tools/calendar.py).
+- Google documents separate permissions for listing calendars, reading or editing events, and reading busy times. Google can list recurring occurrences and return busy periods without titles. Calendar discovery depends on the calendars that Google returns for the account. [Calendar permissions](https://developers.google.com/workspace/calendar/api/auth), [calendar list](https://developers.google.com/workspace/calendar/api/v3/reference/calendarList/list), [event list](https://developers.google.com/workspace/calendar/api/v3/reference/events/list), [busy times](https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query).
+- Google documents different operations for one occurrence and for a whole series. An invitation reply can reach the organiser. Google also warns that suppressing guest notices can affect whether events appear on external calendars. These points support starting with non-recurring events and showing guest effects before confirmation. [Recurring events](https://developers.google.com/workspace/calendar/api/guides/recurringevents), [invitations](https://developers.google.com/workspace/calendar/api/concepts/inviting-attendees-to-events), [guest notifications](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert).
+- BL-043 already covers a combined Calendar and Tasks daily plan in backlog history. Use that record for combined planning if requested. This draft assumes that recurring event changes and custom reminders can wait. The main chat reviewed repository records and official Google documentation. Account access, invitation delivery, and shared-calendar behaviour still need live checks. [Daily plan proposal](product-backlog-history.md#bl-043--daily-plan).
+
+### Decisions and approval proposal
+
+1. When should BL-020 resume? BL-027 is complete. The draft recommends keeping Calendar parked until the user asks. Reviewing Calendar access now would need an explicit decision.
+2. Should the first write release cover only non-recurring events and invitation replies, or also recurring events and custom reminders? The draft recommends starting with non-recurring events. Requirements would define when guests receive notices and which cancellations and invitation replies the user can make.
+
+If the user accepts these defaults, approve **EP-04 candidate revision 4, BL-021 candidate scope 2, and BL-022 candidate scope 2 in Calendar discovery draft 1, backlog revision 193**. Only the approved write scopes become Ready. BL-020 scope 1 stays parked until the user asks to resume it. Queue revision 20 stays in effect. Calendar access, write requirements, and development require separate decisions.
 
 ## History and shaping notes
 
