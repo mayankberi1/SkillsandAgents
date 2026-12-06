@@ -33,7 +33,7 @@ for target in "${TARGET_DIRS[@]}"; do
     for skill_dir in "$SKILLS_DIR"/*/; do
         local_name="$(basename "$skill_dir")"
         if [[ -f "$skill_dir/SKILL.md" ]]; then
-            cp -r "$skill_dir" "$target/$local_name/" 2>/dev/null || true
+            cp -r "${skill_dir}." "$target/$local_name/" 2>/dev/null || true
             echo "  ✓ $local_name"
         fi
     done

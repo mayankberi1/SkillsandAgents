@@ -26,7 +26,7 @@ install_to() {
         local skill_name
         skill_name="$(basename "$skill_dir")"
         if [[ -f "$skill_dir/SKILL.md" ]]; then
-            cp -r "$skill_dir" "$dest/$skill_name/" 2>/dev/null || true
+            cp -r "${skill_dir}." "$dest/$skill_name/" 2>/dev/null || true
             echo "  ✓ $skill_name"
         fi
     done
