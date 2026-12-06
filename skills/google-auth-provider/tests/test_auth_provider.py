@@ -23,6 +23,7 @@ SCRIPT_DIRECTORY = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
 
 import auth_provider as provider  # noqa: E402
+import google_credentials  # noqa: E402
 
 
 class Keyring:
@@ -69,8 +70,8 @@ def credential(
 @pytest.fixture
 def memory_keyring(monkeypatch: pytest.MonkeyPatch) -> Keyring:
     backend = Keyring()
-    monkeypatch.setattr(provider, "NATIVE_BACKEND_MODULES", (__name__,))
-    monkeypatch.setattr(provider.keyring, "get_keyring", lambda: backend)
+    monkeypatch.setattr(google_credentials, "NATIVE_BACKEND_MODULES", (__name__,))
+    monkeypatch.setattr(google_credentials.keyring, "get_keyring", lambda: backend)
     return backend
 
 
@@ -113,15 +114,22 @@ def test_unknown_service_or_profile_is_rejected() -> None:
     assert error.value.code == "invalid_input"
 
 
+@pytest.mark.parametrize(
+    "service,profile,added_scope",
+    [("gmail", "label_change", provider.GMAIL_MODIFY), ("tasks", "read_write", provider.TASKS_READ_WRITE)],
+)
 def test_authorise_requests_scope_union_and_replaces_saved_entry(
     memory_keyring: Keyring,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    service: str,
+    profile: str,
+    added_scope: str,
 ) -> None:
     old_value = credential()
     previous = save(memory_keyring, old_value)
     client = client_file(tmp_path)
-    scopes = (provider.GMAIL_READ, provider.GMAIL_MODIFY)
+    scopes = (provider.GMAIL_READ, added_scope)
     returned = credential(scopes=scopes, granted_scopes=scopes)
     captured: dict[str, object] = {}
 
@@ -137,7 +145,7 @@ def test_authorise_requests_scope_union_and_replaces_saved_entry(
 
     monkeypatch.setattr(provider.InstalledAppFlow, "from_client_secrets_file", make_flow)
 
-    result = provider.authorise("gmail", ["label_change"], str(client))
+    result = provider.authorise(service, [profile], str(client))
 
     assert result["status"] == "authenticated"
     assert captured["client_path"] == str(client)
@@ -146,6 +154,10 @@ def test_authorise_requests_scope_union_and_replaces_saved_entry(
     saved = memory_keyring.get_password(provider.KEYRING_SERVICE, provider.KEYRING_ACCOUNT)
     assert saved is not None and saved != previous
     assert json.loads(saved)["refresh_token"] == "refresh-token"
+    if service == "tasks":
+        assert result["granted_scopes"] == ["gmail.readonly", "tasks"]
+        assert provider.get_token("tasks", ["read_write"])["status"] == "ready"
+        assert provider.get_token("gmail", ["read"])["status"] == "ready"
 
 
 @pytest.mark.parametrize("result_kind", ["cancel", "partial_scope", "no_refresh_token"])
@@ -287,8 +299,8 @@ def test_unsupported_backend_is_rejected(monkeypatch: pytest.MonkeyPatch) -> Non
     class PlaintextKeyring(Keyring):
         pass
 
-    monkeypatch.setattr(provider, "NATIVE_BACKEND_MODULES", ())
-    monkeypatch.setattr(provider.keyring, "get_keyring", PlaintextKeyring)
+    monkeypatch.setattr(google_credentials, "NATIVE_BACKEND_MODULES", ())
+    monkeypatch.setattr(google_credentials.keyring, "get_keyring", PlaintextKeyring)
 
     with pytest.raises(provider.AuthError) as error:
         provider.check_status()

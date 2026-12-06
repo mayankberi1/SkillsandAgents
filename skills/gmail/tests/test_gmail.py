@@ -23,8 +23,9 @@ import pytest
 from googleapiclient.errors import HttpError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import auth  # noqa: E402
 import gmail  # noqa: E402
+
+auth = gmail.auth
 
 
 class FakeResource:

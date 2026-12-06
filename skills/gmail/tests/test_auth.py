@@ -21,7 +21,7 @@ from google.oauth2.credentials import Credentials
 SCRIPT_DIRECTORY = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
 
-import auth  # noqa: E402
+from gmail import auth  # noqa: E402
 
 
 class Keyring:

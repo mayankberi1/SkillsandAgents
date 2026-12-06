@@ -1,6 +1,6 @@
 # Skills & Agents Collection
 
-The collection has **24 curated AI agent skills** (excluding the `software-development-*` workflow skills) that follow the [Agent Skills open standard](https://github.com/anthropics/agent-skills). It also has **25 LangChain-compatible Python tools** for integration with major AI coding agents.
+The collection has **25 curated AI agent skills** (excluding the `software-development-*` workflow skills) that follow the [Agent Skills open standard](https://github.com/anthropics/agent-skills). It also has **25 LangChain-compatible Python tools** for integration with major AI coding agents.
 
 ## Contents
 
@@ -33,6 +33,7 @@ Each subdirectory follows the Agent Skills open standard: a top-level `SKILL.md`
 | 22 | `web-artifacts-builder` | Web-based artifact builders |
 | 23 | `webapp-testing` | Web application testing workflows |
 | 24 | `xlsx` | Microsoft Excel (.xlsx) spreadsheet handling |
+| 25 | `google-tasks` | Find Google task lists and read open or completed tasks, due dates, and notes |
 
 > **Note:** Most skills in this collection originate from [Anthropic's official skills repository](https://github.com/anthropics/agent-skills). They are licensed under Apache-2.0, which is MIT-compatible for redistribution with attribution.
 

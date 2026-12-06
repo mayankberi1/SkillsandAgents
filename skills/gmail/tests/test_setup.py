@@ -31,11 +31,11 @@ def script_metadata(path: Path) -> dict[str, object]:
 
 def test_gmail_scripts_use_inline_package_metadata() -> None:
     entrypoint = script_metadata(SKILL / "scripts/gmail.py")
-    assert entrypoint["requires-python"] == ">=3.12"
+    assert entrypoint["requires-python"] == ">=3.12.6"
     assert "google-api-python-client==2.201.0" in entrypoint["dependencies"]
     assert "google-auth==2.62.0" in entrypoint["dependencies"]
     assert "keyring==25.7.0" in entrypoint["dependencies"]
-    auth_metadata = script_metadata(SKILL / "scripts/auth.py")
+    auth_metadata = script_metadata(Path(gmail.auth.__file__))
     assert auth_metadata["requires-python"] == ">=3.12"
     assert set(auth_metadata["dependencies"]) <= set(entrypoint["dependencies"])
     assert not (SKILL / "scripts/gmail_api.py").exists()

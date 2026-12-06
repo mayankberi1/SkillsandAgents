@@ -18,6 +18,8 @@ shared output folder. Gmail does not set up, refresh, or revoke credentials.
 
 ## Prepare Google access
 
+Install `google-auth-provider` next to this skill. Gmail uses its shared credential reader.
+
 Before each Gmail action, use `google-auth-provider` to call `get_token` with
 the required Gmail profile. Use `read` for search, read, and label listing. Use
 `label_change` for label, archive, star, draft, and send actions. This profile
