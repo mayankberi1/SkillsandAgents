@@ -15,6 +15,7 @@ import json
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from google.oauth2.credentials import Credentials
@@ -306,3 +307,42 @@ def test_unsupported_backend_is_rejected(monkeypatch: pytest.MonkeyPatch) -> Non
         provider.check_status()
 
     assert error.value.code == "storage_unavailable"
+
+
+@pytest.mark.parametrize("complete_grant", [True, False])
+def test_calendar_consent_keeps_existing_gmail_and_tasks_permissions(
+    memory_keyring: Keyring, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, complete_grant: bool,
+) -> None:
+    existing = {provider.GMAIL_READ, provider.TASKS_READ_WRITE}
+    previous = save(memory_keyring, credential(tuple(existing)))
+    calendar_scopes = {
+        "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+        "https://www.googleapis.com/auth/calendar.events",
+        "https://www.googleapis.com/auth/calendar.events.freebusy",
+    }
+    requested = calendar_scopes | existing
+
+    class Flow:
+        def run_local_server(self, **kwargs: object) -> Credentials:
+            granted = requested if complete_grant else requested - {provider.TASKS_READ_WRITE}
+            return credential(scopes=tuple(requested), granted_scopes=tuple(granted))
+
+    install_flow = Mock(return_value=Flow())
+    monkeypatch.setattr(provider.InstalledAppFlow, "from_client_secrets_file", install_flow)
+    client = client_file(tmp_path)
+
+    if complete_grant:
+        result = provider.authorise("calendar", ["read_write"], str(client))
+        assert set(result["granted_scopes"]) == {
+            "gmail.readonly", "tasks", "calendar.calendarlist.readonly", "calendar.events", "calendar.events.freebusy",
+        }
+        assert provider.get_token("calendar", ["read_write"])["status"] == "ready"
+        assert provider.get_token("gmail", ["read"])["status"] == "ready"
+        assert provider.get_token("tasks", ["read_write"])["status"] == "ready"
+    else:
+        with pytest.raises(provider.AuthError) as error:
+            provider.authorise("calendar", ["read_write"], str(client))
+        assert error.value.code == "insufficient_scope"
+        assert memory_keyring.get_password(provider.KEYRING_SERVICE, provider.KEYRING_ACCOUNT) == previous
+
+    assert set(install_flow.call_args.kwargs["scopes"]) == requested
