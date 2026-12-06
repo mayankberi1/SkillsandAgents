@@ -13,15 +13,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections.abc import Callable, Sequence
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-from tasks_auth import AuthError, credentials_for_use
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "google-auth-provider" / "scripts"))
+
+from google_credentials import AuthError, TASKS_READ_WRITE, credentials_for_use  # noqa: E402
 
 
 class TasksError(Exception):
@@ -133,7 +137,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     args = parser.parse_args(arguments)
 
     try:
-        credentials = credentials_for_use()
+        credentials = credentials_for_use({TASKS_READ_WRITE})
         service = _call(lambda: build("tasks", "v1", credentials=credentials, cache_discovery=False))
         if args.command == "lists":
             result = {"status": "ok", "task_lists": list_task_lists(service)}

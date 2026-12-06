@@ -8,10 +8,10 @@ description: >
 
 # Google Auth Provider
 
-This skill owns the shared Google sign-in and its saved credentials. Other
-Google service skills must use this provider for authorization tasks. They may
-read the saved credential from the OS keyring in their own scripts. Never show
-or pass credential values through the model.
+This skill owns the shared Google sign-in and its saved credentials. Install
+this skill beside other Google skills. They use it for authorization and call
+`google_credentials.py` for a short-lived credential with the required permission.
+Keep credential values out of chat and command output.
 
 ## Run the provider
 
@@ -31,8 +31,8 @@ uv run --offline <provider-dir>/scripts/auth_provider.py revoke_auth
 ```
 
 The script returns JSON status only. `get_token` prepares or refreshes the
-saved credential. It does not return a token. A service script reads the same
-OS keyring entry after `get_token` reports `ready`.
+saved credential. It does not return a token. A service script calls the shared
+credential reader after `get_token` reports `ready`.
 
 ## Allowed Google profiles
 

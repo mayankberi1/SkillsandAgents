@@ -10,9 +10,11 @@
 """Exercise the Google Tasks command without a live account or keyring."""
 
 import json
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from shutil import copytree
 from unittest.mock import Mock, call
 
 import pytest
@@ -22,7 +24,7 @@ from httplib2 import Response
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import google_tasks  # noqa: E402
-import tasks_auth  # noqa: E402
+import google_credentials  # noqa: E402
 
 
 def response(data):
@@ -76,7 +78,7 @@ def test_all_lists_command_keeps_notes_and_completed_tasks_when_requested(monkey
     completed = {"id": "one", "status": "completed", "notes": "Done on Monday"}
     read = service.tasks.return_value.list
     read.side_effect = [response({"items": [completed]}), response({})]
-    monkeypatch.setattr(google_tasks, "credentials_for_use", lambda: object())
+    monkeypatch.setattr(google_tasks, "credentials_for_use", lambda required: object())
     monkeypatch.setattr(google_tasks, "build", lambda *args, **kwargs: service)
 
     assert google_tasks.main(["tasks", "--all-lists", "--include-completed", "--include-notes"]) == 0
@@ -121,17 +123,17 @@ def test_credential_reader_returns_a_token_only_credential(monkeypatch):
         "token": "sample-token",
         "refresh_token": "sample-refresh-token",
         "expiry": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
-        "scopes": [tasks_auth.TASKS_READ_WRITE],
+        "scopes": [google_credentials.TASKS_READ_WRITE],
     })
-    monkeypatch.setattr(tasks_auth.keyring, "get_keyring", lambda: backend)
-    monkeypatch.setattr(tasks_auth, "NATIVE_BACKEND_MODULES", (type(backend).__module__,))
+    monkeypatch.setattr(google_credentials.keyring, "get_keyring", lambda: backend)
+    monkeypatch.setattr(google_credentials, "NATIVE_BACKEND_MODULES", (type(backend).__module__,))
 
-    result = tasks_auth.credentials_for_use()
+    result = google_credentials.credentials_for_use({google_credentials.TASKS_READ_WRITE})
 
     backend.get_password.assert_called_once_with("google-workspace-gmail", "default")
     assert result.valid
     assert result.refresh_token is None
-    assert result.scopes == [tasks_auth.TASKS_READ_WRITE]
+    assert result.scopes == [google_credentials.TASKS_READ_WRITE]
     backend.set_password.assert_not_called()
 
 
@@ -142,8 +144,8 @@ def test_cli_reports_missing_scope_without_contacting_google(monkeypatch, capsys
         "expiry": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
         "scopes": ["https://www.googleapis.com/auth/gmail.readonly"],
     })
-    monkeypatch.setattr(tasks_auth.keyring, "get_keyring", lambda: backend)
-    monkeypatch.setattr(tasks_auth, "NATIVE_BACKEND_MODULES", (type(backend).__module__,))
+    monkeypatch.setattr(google_credentials.keyring, "get_keyring", lambda: backend)
+    monkeypatch.setattr(google_credentials, "NATIVE_BACKEND_MODULES", (type(backend).__module__,))
     build = Mock()
     monkeypatch.setattr(google_tasks, "build", build)
 
@@ -152,3 +154,19 @@ def test_cli_reports_missing_scope_without_contacting_google(monkeypatch, capsys
     assert json.loads(output)["error"] == "insufficient_scope"
     assert "sample-token" not in output
     build.assert_not_called()
+
+
+def test_installed_gmail_and_tasks_find_the_same_provider(tmp_path):
+    skills = Path(__file__).resolve().parents[2]
+    for skill in ("gmail", "google-tasks", "google-auth-provider"):
+        copytree(skills / skill / "scripts", tmp_path / skill / "scripts")
+
+    for skill, script in (("gmail", "gmail.py"), ("google-tasks", "google_tasks.py")):
+        result = subprocess.run(
+            [sys.executable, str(tmp_path / skill / "scripts" / script), "--help"],
+            cwd=tmp_path,
+            text=True,
+            capture_output=True,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "usage:" in result.stdout

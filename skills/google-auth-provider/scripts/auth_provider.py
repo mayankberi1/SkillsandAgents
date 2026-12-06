@@ -16,64 +16,30 @@ import json
 from pathlib import Path
 from typing import Sequence
 
-import keyring
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 
-KEYRING_SERVICE = "google-workspace-gmail"
-KEYRING_ACCOUNT = "default"
-TASKS_READ_WRITE = "https://www.googleapis.com/auth/tasks"
+from google_credentials import (
+    GMAIL_MODIFY,
+    GMAIL_READ,
+    KEYRING_ACCOUNT,
+    KEYRING_SERVICE,
+    TASKS_READ_WRITE,
+    AuthError,
+    covers,
+    native_keyring,
+    read_saved_credential,
+)
+
 SCOPES = {
     "gmail": {
-        "read": frozenset({"https://www.googleapis.com/auth/gmail.readonly"}),
-        "label_change": frozenset({"https://www.googleapis.com/auth/gmail.modify"}),
+        "read": frozenset({GMAIL_READ}),
+        "label_change": frozenset({GMAIL_MODIFY}),
     },
     "tasks": {"read_write": frozenset({TASKS_READ_WRITE})},
 }
-GMAIL_READ = "https://www.googleapis.com/auth/gmail.readonly"
-GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify"
-NATIVE_BACKEND_MODULES = (
-    "keyring.backends.SecretService",
-    "keyring.backends.kwallet",
-    "keyring.backends.macOS",
-    "keyring.backends.Windows",
-)
-
-
-class AuthError(Exception):
-    """An authentication error with safe text and a stable code."""
-
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
-        self.code = code
-
-
-def _backend():
-    try:
-        backend = keyring.get_keyring()
-        backends = getattr(backend, "backends", (backend,))
-        if not backends or any(
-            not any(
-                type(item).__module__ == prefix or type(item).__module__.startswith(prefix + ".")
-                for prefix in NATIVE_BACKEND_MODULES
-            )
-            for item in backends
-        ):
-            raise ValueError
-        return backend
-    except Exception as error:
-        raise AuthError("storage_unavailable", "Use a supported native OS keyring. No credential was read or saved.") from error
-
-
-def _read_serialized() -> str | None:
-    try:
-        return _backend().get_password(KEYRING_SERVICE, KEYRING_ACCOUNT)
-    except AuthError:
-        raise
-    except Exception as error:
-        raise AuthError("storage_unavailable", "Could not read credentials from the system keyring.") from error
 
 
 def _credentials(serialized: str | None) -> Credentials | None:
@@ -90,12 +56,6 @@ def _credentials(serialized: str | None) -> Credentials | None:
 
 def _scope_set(credentials: Credentials) -> set[str]:
     return set(credentials.scopes or ())
-
-
-def _covers(granted: set[str], required: set[str]) -> bool:
-    if GMAIL_MODIFY in granted:
-        granted = granted | {GMAIL_READ}
-    return required.issubset(granted)
 
 
 def _requested(service: str | None, profiles: Sequence[str] | None) -> set[str]:
@@ -127,7 +87,7 @@ def _safe_scopes(scopes: set[str]) -> list[str]:
 
 
 def _replace(serialized: str, old_serialized: str | None) -> None:
-    backend = _backend()
+    backend = native_keyring()
     try:
         backend.set_password(KEYRING_SERVICE, KEYRING_ACCOUNT, serialized)
         if backend.get_password(KEYRING_SERVICE, KEYRING_ACCOUNT) != serialized:
@@ -149,11 +109,11 @@ def _replace(serialized: str, old_serialized: str | None) -> None:
 def check_status(service: str | None = None, profiles: Sequence[str] | None = None) -> dict[str, object]:
     """Report saved credential state without returning credential values."""
     required = _requested(service, profiles)
-    credentials = _credentials(_read_serialized())
+    credentials = _credentials(read_saved_credential())
     if credentials is None:
         return {"status": "not_configured"}
     granted = _scope_set(credentials)
-    if required and not _covers(granted, required):
+    if required and not covers(granted, required):
         return {"status": "insufficient_scope", "granted_scopes": _safe_scopes(granted)}
     if not credentials.valid:
         return {"status": "reauthorization_required", "reason": "credentials_expired_or_invalid"}
@@ -170,9 +130,9 @@ def authorise(service: str, profiles: Sequence[str], client_secrets: str) -> dic
     client_path = Path(client_secrets).expanduser()
     if not client_path.is_file():
         raise AuthError("invalid_input", "The Desktop OAuth client file was not found.")
-    old_serialized = _read_serialized()
+    old_serialized = read_saved_credential()
     old_credentials = _credentials(old_serialized)
-    if old_credentials is not None and _covers(_scope_set(old_credentials), requested) and old_credentials.valid:
+    if old_credentials is not None and covers(_scope_set(old_credentials), requested) and old_credentials.valid:
         return {"status": "authenticated", "granted_scopes": _safe_scopes(_scope_set(old_credentials))}
 
     try:
@@ -205,11 +165,11 @@ def authorise(service: str, profiles: Sequence[str], client_secrets: str) -> dic
 def refresh_auth(service: str | None = None, profiles: Sequence[str] | None = None) -> dict[str, object]:
     """Refresh the shared access token when needed and save it to the keyring."""
     required = _requested(service, profiles)
-    old_serialized = _read_serialized()
+    old_serialized = read_saved_credential()
     credentials = _credentials(old_serialized)
     if credentials is None:
         raise AuthError("not_configured", "Authorize a Google service first.")
-    if required and not _covers(_scope_set(credentials), required):
+    if required and not covers(_scope_set(credentials), required):
         raise AuthError("insufficient_scope", "Authorize the requested permission profile first.")
     if credentials.valid:
         return {"status": "already_valid", "granted_scopes": _safe_scopes(_scope_set(credentials))}
@@ -219,7 +179,7 @@ def refresh_auth(service: str | None = None, profiles: Sequence[str] | None = No
         credentials.refresh(Request())
     except GoogleAuthError as error:
         raise AuthError("reauthorization_required", "Google rejected the saved sign-in. Authorize again.") from error
-    if not credentials.valid or (required and not _covers(_scope_set(credentials), required)):
+    if not credentials.valid or (required and not covers(_scope_set(credentials), required)):
         raise AuthError("reauthorization_required", "The refreshed sign-in is invalid or lacks required permissions.")
     _replace(credentials.to_json(), old_serialized)
     return {"status": "refreshed", "granted_scopes": _safe_scopes(_scope_set(credentials))}
@@ -237,7 +197,7 @@ def get_token(service: str, profiles: Sequence[str]) -> dict[str, object]:
 
 def revoke_auth() -> dict[str, str]:
     """Remove the shared local credential without revoking Google's grant."""
-    backend = _backend()
+    backend = native_keyring()
     try:
         if backend.get_password(KEYRING_SERVICE, KEYRING_ACCOUNT) is not None:
             backend.delete_password(KEYRING_SERVICE, KEYRING_ACCOUNT)

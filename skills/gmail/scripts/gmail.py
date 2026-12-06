@@ -31,10 +31,12 @@ from google.auth.exceptions import GoogleAuthError
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-import auth
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "google-auth-provider" / "scripts"))
 
-GMAIL_READ = "https://www.googleapis.com/auth/gmail.readonly"
-GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify"
+import google_credentials as auth  # noqa: E402
+
+GMAIL_READ = auth.GMAIL_READ
+GMAIL_MODIFY = auth.GMAIL_MODIFY
 INVALID_FILENAME_CHARS = set('<>:"|?*')
 WINDOWS_RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL"} | {
     f"{prefix}{number}" for prefix in ("COM", "LPT") for number in range(1, 10)

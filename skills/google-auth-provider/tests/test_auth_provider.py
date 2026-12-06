@@ -23,6 +23,7 @@ SCRIPT_DIRECTORY = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
 
 import auth_provider as provider  # noqa: E402
+import google_credentials  # noqa: E402
 
 
 class Keyring:
@@ -69,8 +70,8 @@ def credential(
 @pytest.fixture
 def memory_keyring(monkeypatch: pytest.MonkeyPatch) -> Keyring:
     backend = Keyring()
-    monkeypatch.setattr(provider, "NATIVE_BACKEND_MODULES", (__name__,))
-    monkeypatch.setattr(provider.keyring, "get_keyring", lambda: backend)
+    monkeypatch.setattr(google_credentials, "NATIVE_BACKEND_MODULES", (__name__,))
+    monkeypatch.setattr(google_credentials.keyring, "get_keyring", lambda: backend)
     return backend
 
 
@@ -298,8 +299,8 @@ def test_unsupported_backend_is_rejected(monkeypatch: pytest.MonkeyPatch) -> Non
     class PlaintextKeyring(Keyring):
         pass
 
-    monkeypatch.setattr(provider, "NATIVE_BACKEND_MODULES", ())
-    monkeypatch.setattr(provider.keyring, "get_keyring", PlaintextKeyring)
+    monkeypatch.setattr(google_credentials, "NATIVE_BACKEND_MODULES", ())
+    monkeypatch.setattr(google_credentials.keyring, "get_keyring", PlaintextKeyring)
 
     with pytest.raises(provider.AuthError) as error:
         provider.check_status()

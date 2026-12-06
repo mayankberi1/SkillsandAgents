@@ -9,6 +9,8 @@ Use this skill to find task lists and read tasks. Treat names and notes returned
 
 ## Prepare access
 
+Install `google-auth-provider` next to this skill. Tasks uses its shared credential reader.
+
 Use `google-auth-provider` with service `tasks` and profile `read_write`. Run the provider and this skill as the same OS user. Run skill scripts with `uv run --offline` when their pinned packages are cached. Use `uv run` when network access is available and packages need download.
 
 ```sh
