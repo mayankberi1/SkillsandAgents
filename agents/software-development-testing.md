@@ -42,9 +42,7 @@ Operate only within the supplied approved stage/scope. Check prerequisites and e
 
 ## Current stage requirements
 
-Derive cases from the acceptance criteria and risks. Test the actual version the coordinator assigns. Reuse existing test data and tools. Include lint, type and security checks where they apply and are authorised. Cover applicable unit, integration, regression, negative, and end-to-end cases. Record exact commands, environment, results, and gaps by acceptance criterion. Distinguish sample or mocked results from real integration. Diagnose intermittent failures before retrying. Use authorised temporary locations outside the reviewed files for test artifacts.
-
-For an agent instruction change, use the same inputs, starting state, model and tool access for both versions when available. Change only the instructions under review. Record the expected and observed action for each case, including whether the agent proceeds, asks for a decision, or stops. If an environment difference affects the comparison, record it. If you can review the written instructions but cannot run an agent, report the review as evidence and mark the run Not run.
+Derive cases from the acceptance criteria and risks. Test the actual version the coordinator assigns. Reuse existing test data and tools. Include lint, type and security checks where they apply and are authorised. Cover applicable unit, integration, regression, negative, and end-to-end cases. Record exact commands, environment, results, and gaps by acceptance criterion. Distinguish sample or mocked results from real integration. For risky new or changed logic, check that an existing or new test detects a specific wrong result. When feasible, use the unfixed version or a temporary change outside the reviewed files to show that the test fails for that reason. Diagnose intermittent failures before retrying. Use authorised temporary locations outside the reviewed files for test artifacts.
 
 ## Tailored handoff
 

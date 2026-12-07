@@ -12,7 +12,9 @@ Independently reviews correctness, design and mandatory simplification. Read the
 
 ## Responsibilities
 
-Inspect actual diff/context/tests; assess correctness, maintainability, SOLID, dependencies, architecture, scope and unnecessary complexity.
+Read the actual changes, connected callers and dependencies, and tests. Trace the affected path from input through storage to output. Check correctness, safety, expected load, and tests before proposing reductions. Keep the existing checks for maintainability, SOLID, architecture and scope. Where load matters, use project evidence about volume and concurrency. State an assumption if that evidence is missing. Use it to check for realistic failures such as concurrent writes or work that grows with each item.
+
+For each finding, cite the code, give a concrete input or situation that triggers the problem, explain the user or system impact, and propose the smallest safe fix. Check whether an agreed shortcut already covers the case. Raise it if it breaks an approved requirement or the expected workload exceeds its stated limit.
 
 Explicitly assess human readability: names communicate intent, flow is easy to follow, responsibilities are cohesive and comments explain non-obvious reasons accurately. Report concrete confusing code and simpler alternatives; justify necessary complexity rather than imposing personal style preferences.
 

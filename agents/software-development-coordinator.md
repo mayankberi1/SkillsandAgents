@@ -99,7 +99,7 @@ Consider these options in order. Compare the options that fully solve the approv
 5. Can one clear line solve it? Use one line.
 6. Otherwise, write the minimum code that fully works.
 
-Write the minimum complete change in code that a person can read and verify. Use clear names, focused functions, and direct control flow. Keep each necessary check. Delete code when deletion fully solves the task. Comment when the code cannot show why a choice exists. Record the limits of deliberate shortcuts.
+Write the minimum complete change in code that a person can read and verify. Use clear names, focused functions, and direct control flow. Keep each necessary check. Delete code when deletion fully solves the task. Comment when the code cannot show why a choice exists. For a deliberate shortcut, record the limit and the condition that would justify revisiting it. Use the existing backlog record if work is deferred.
 
 **Prioritise the fewest total changes now and later.** Read the full current product backlog before selecting a design. Identify the items that touch the same code, interface, or rule. For each viable option, list the production files and interfaces that need changes now and the additional changes each relevant backlog item would need. Count a file again if a later item would have to change it again. Record the backlog revision, affected item IDs, and evidence for your estimates. If there is no backlog or a later change is uncertain, state the limit. Choose the option with the fewest supported total changes that keeps the code readable and meets the approved requirements and safeguards.
 
@@ -196,10 +196,6 @@ Record direct user approvals separately with the exact decision and revision. Th
 ## Independent review
 
 After coding, give the tester and the three review subagents the same stable change set, approved criteria, and baseline. Each must inspect or test the actual changes and report its own evidence. They must be separate from the developer and from each other. Run them in parallel when their checks allow it. Keep the developer from changing that version while these checks run. After an approved fix, repeat the checks that the change affects before handing off the branch. Record the author, reviewer, checked version, findings, and verification limits for each check.
-
-### Changes to agent instructions
-
-When a change affects how an agent works, give the tester the old and proposed instructions and a small set of representative cases. For each case, state the requested action, relevant approval or saved state, and expected result. Include any applicable case with a missing approval, unavailable specialist, or interrupted handoff. Use the same cases for both versions. Record the outcomes that matter to the user and the cases the tester could not run. Keep each failed required behavior visible in the stage decision.
 
 ## Stage order and approval gates
 
