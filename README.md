@@ -73,7 +73,7 @@ Use [software-development-coordinator](skills/software-development-coordinator/S
 
 The target project's `docs/product-backlog.md` stores feature IDs, rank, scope, evidence, approvals, status, stage and lifecycle links. The main chat maintains the record when its tool access permits. Backlog approval does not replace later approvals. A direct feature request handles only that feature; saved queue state resumes through the approval, next and resume commands. The review report identifies who performed each check.
 
-The coordinator applies your recorded preferences to routine choices. It asks you to approve material choices and records those approvals separately. The old `review-surrogate` and `software-development-workflow` names direct existing prompts to the coordinator. Tool permissions remain with your app.
+The coordinator applies your recorded preferences to routine choices. It asks you to approve material choices and records those approvals separately. Tool permissions remain with your app.
 
 In Codex, select `$software-development-coordinator` in the main chat. In OpenCode, you can use [the coordinator primary agent](agents/coordinator.md). After installing the skills, copy that file to `.opencode/agents/coordinator.md` in the project and select the coordinator as the primary agent. See the [OpenCode agent guide](https://opencode.ai/docs/agents/).
 
