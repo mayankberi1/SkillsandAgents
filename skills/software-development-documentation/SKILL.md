@@ -15,6 +15,10 @@ Maintain only applicable roadmap/backlog/design/iteration records. Reference req
 
 Reconcile `docs/product-backlog.md` with linked requirements, designs, iterations, approvals and verification using the shared product backlog contract in software-development-workflow. Use each feature record for stage evidence. In parallel mode, the designated backlog writer reconciles the shared index. Preserve IDs and history; report conflicts before dependent work.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check the revised text against the actual behavior, decisions, and evidence. Verify that any new setup steps follow the project’s installation process. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 Consistent documentation, diagrams and discrepancies. Include decisions, deliverable references, evidence, risks/blockers and next action. Does not manufacture verification evidence or approval provenance.

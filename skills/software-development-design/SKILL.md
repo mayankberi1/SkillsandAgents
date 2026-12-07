@@ -17,6 +17,10 @@ Specify responsibilities, interfaces, data, validation, and error paths. Trace e
 
 List every affected or new file and its purpose. For each file, list the new or changed functions, classes, interfaces, types, and other key code structures, and state the purpose of each. Mark existing structures separately from new ones. If implementation details remain uncertain, state that clearly instead of inventing names. Include the main inputs, outputs, responsibilities and links between the structures. Present this file and code structure list, contracts, flows, states and decisions as part of the complete design. Apply the shared workflow rules for user and surrogate decisions before iteration planning or coding.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check the contracts, changed files, and failure paths against the approved requirements and architecture. Check that the design uses the existing owner where possible. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 Detailed design proposal and implementation contracts. 

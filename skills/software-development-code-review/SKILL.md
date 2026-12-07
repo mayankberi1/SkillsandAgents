@@ -13,7 +13,11 @@ Review actual changes against requirements and design. Inputs: Approved before/a
 
 Assess the shared coding standard explicitly: shortest complete change, reuse of existing code, clear names and flow, focused responsibilities, pragmatic SOLID use, and comments only where needed. Identify unrequested features, dependencies, abstractions, wrappers, options, configuration, boilerplate, weak edge-case handling and concrete readability problems. Recommend simpler alternatives without arbitrary style enforcement.
 
-Reconcile the complete new, modified, and deleted file inventory with the approved baseline. Use read-only Git comparisons when available and report missing evidence. Leave commits, pushes, and pull requests to the implementation workflow. Read surrounding code and tests. Assess correctness, scope, architecture and dependency direction, SOLID, maintainability and missing verification. Distinguish confirmed defects from concerns. Report location, severity, evidence and recommended remediation; never silently edit.
+Reconcile the complete new, modified, and deleted file inventory with the approved baseline. Use read-only Git comparisons when available and report missing evidence. Leave commits and branch handoff to the implementation workflow. Read surrounding code and tests. Assess correctness, scope, architecture and dependency direction, SOLID, maintainability and missing verification. Distinguish confirmed defects from concerns. Report location, severity, evidence and recommended remediation; never silently edit.
+
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check that the findings cover the full diff and that each finding has evidence and a status. Keep follow-up edits subject to user approval. Save the decision and any approval needed under the shared workflow.
 
 ## Outputs and boundaries
 

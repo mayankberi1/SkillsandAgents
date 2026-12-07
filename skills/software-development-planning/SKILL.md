@@ -17,6 +17,10 @@ Before planning, ask about unresolved delivery choices and offer options with a 
 
 Link feature iterations to backlog item ID and scope revision. Follow the shared product backlog contract in software-development-workflow. Present the complete coding plan, affected files, steps, checks and risks before coding starts. Show stage, progress, evidence and proposed status at checkpoints. Apply the approval rules in the shared workflow before the next stage. Iteration completion alone does not mean feature Done.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check the file list, dependencies, sequence, tests, and approval requirements against the approved design. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 Reviewable iteration records and scoped approval proposal. Include decisions, deliverable references, evidence, risks/blockers and next action. Uses approved design outputs; implementation is separate.

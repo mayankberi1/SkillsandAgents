@@ -13,6 +13,10 @@ Diagnose defects and reconcile interrupted workflows safely. Inputs: Failure evi
 
 For defects reproduce, isolate cause and test hypotheses; change only approved scope and prove remediation/regression. Bound attempts to central policy limit. For interruption read records, inspect file/session state, compare actual progress and identify inconsistencies. Present reconstruction and obtain confirmation before continuing. Pause records in-flight work without destructive cleanup.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check the evidence for the cause and the proposed recovery. Escalate any change to approved scope, risk, or permissions. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 Diagnosis/remediation evidence or recovery proposal. Include decisions, deliverable references, evidence, risks/blockers and next action. Use software-development-coding for approved fixes. Recovery never invents missing approval.

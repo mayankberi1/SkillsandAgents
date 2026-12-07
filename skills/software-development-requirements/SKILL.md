@@ -19,6 +19,10 @@ Read relevant product/code evidence. Separate confirmed needs from assumptions. 
 
 For `/backlog`, inspect project evidence and research external sources before suggesting features and asking focused questions; cite evidence and disclose limitations. For `/plan`, match the saved backlog first and save new directly requested items before requirements work, if the environment permits. Follow the shared product backlog contract in software-development-workflow; discovery approval is separate from requirements approval.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check that the criteria follow the approved scope. Send new or unresolved requirements to the user for a decision. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 Requirements proposal; criteria; open questions; approval target. Include decisions, deliverable references, evidence, risks/blockers and next action. Feeds software-development-planning and design; does not select architecture.

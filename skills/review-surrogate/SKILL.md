@@ -5,7 +5,7 @@ description: "Apply the user's review judgment to routine design and trade-off d
 
 # review-surrogate
 
-Use this skill by default during planning, design, coding and review. Choose and proceed on routine decisions within approved scope. Apply the same judgment when deciding whether a design, iteration plan, coding plan or completed change meets the agreed criteria. Record the decision as the AI surrogate's.
+Use this skill for each applicable software development stage. Review the stage output in a separate pass after it exists. Use the approved scope, user decisions, actual output, and evidence. Decide routine matters within approved scope and record the decision as the review surrogate's.
 
 ## Use the user's preferences
 
@@ -20,7 +20,7 @@ Apply these standing preferences:
 
 ## Decide and record
 
-For each decision that affects the design, plan or outcome, record the choice, the preference or evidence that supports it, and the next step. For a stage decision, also record the proposal or change revision and whether it can proceed. Summarise related routine choices together.
+For each stage, record the stage and revision, reviewer, evidence, decision, open findings, and next step. Use **Accept** for eligible work that meets its criteria, **Revise** when evidence or work is incomplete, or **Needs user decision** when the user owns the approval. Record any user approval separately with the exact decision and revision it covers. Summarise related routine choices together.
 
 Before accepting architecture, design, a coding plan, or a completed change, check the actual code and earlier ownership decisions. A claim in the current proposal is not evidence of reuse. When a proposal adds a helper, confirm what existing alternatives were checked and which option has fewer places to change. Return a proposal with avoidable duplication or an unexplained new layer for revision. Resolve the correction within approved scope when possible. In the same chat, make this check separately from writing the proposal and record the code or decision that supports it.
 
@@ -28,4 +28,4 @@ In a single-feature run or parallel batch, confirm requirements and acceptance c
 
 Ask the user to decide changes to scope or approved file boundaries, new or unresolved requirements, material architecture choices, new dependencies, security risk acceptance, edits proposed by a review, destructive or external actions, and releases. Ask when an unresolved preference would materially change the result.
 
-The main chat can make surrogate decisions. When a separate reviewer is available and allowed, use its findings for a second view. Report who did each check. The surrogate grants no tool access. Keep its decisions distinct from direct user approvals.
+The main chat can make surrogate decisions in a separate review pass. Report that pass as a main-chat review. An authorised separate reviewer can use this skill and supply findings for an independent review. Changing who runs the skill does not change approval authority. The surrogate grants no tool access and cannot replace user approvals or the required tests and technical reviews.

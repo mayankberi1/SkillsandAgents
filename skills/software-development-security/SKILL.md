@@ -15,6 +15,10 @@ After coding, run this review automatically with testing, code review and simpli
 
 Reconcile the complete new/modified/deleted file inventory with actual files and approved before/after evidence; report missing baselines rather than certifying an incomplete comparison. Inspect every file, including docs, skills, commands and configuration. Review input trust, access checks, secrets, logs, dependency/config risks and sensitive data. Use approved scans when available; report missing tools. Apply threat/privacy modelling where risk warrants. Assign each file Pass/Fail/Not Applicable/Not Verified with rationale; findings Critical/High/Medium/Low. Block critical/material high findings. After a fix, inspect the changed files and run meaningful checks again. Report this as a follow-up check by the main chat, not an independent review.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check coverage of changed files, trust boundaries, evidence, and open risks. Send any risk acceptance decision to the user. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 Per-file assessment, findings, evidence, limits and blocking/exception decisions. Include decisions, deliverable references, evidence, risks/blockers and next action. software-development-dependencies informs dependency risk; prompt instructions are not deterministic security.

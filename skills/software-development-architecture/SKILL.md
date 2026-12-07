@@ -17,6 +17,10 @@ Find the approved owner of each responsibility. Read its current code, callers, 
 
 For a material choice, compare at least two credible options. Start with using the existing owner and extending it only as needed. List the production code paths that each option changes and where the next approved caller would need edits. Prefer one owner for a rule and a direct call to it. Use confirmed follow-on work in this comparison. Ask the user about unresolved material choices under the shared workflow rules. If the existing design already works, cite the code and decision and proceed under those rules. Document material boundaries and data flow in a diagram when it helps.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check ownership, boundaries, reuse, and the alternatives against the actual code. Record which choices the user must approve. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 Architecture proposal, alternatives and constraints. 

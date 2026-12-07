@@ -16,6 +16,10 @@ Follow the shared coding standard in software-development-workflow. Before editi
 
 Confirm authorisation and approved file baseline. Trace relevant code before editing. Select the smallest complete change that remains easy to read; write meaningful behavioural tests, using test-first reproduction for defects where feasible. Implement only after coding-stage approval. Run only approved checks. Inspect the diff for scope drift; reconcile docs and report evidence. Then start the checks defined in the shared workflow. Do not describe main-chat checks as independent.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Review the coding plan before edits and check the changed files against it before handing off to testing. Keep the post-coding tests and reviews as separate checks. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 Scoped diff, tests, evidence and handoff. Include decisions, deliverable references, evidence, risks/blockers and next action. software-development-debugging handles failed checks; software-development-code-simplification evaluates reduction.

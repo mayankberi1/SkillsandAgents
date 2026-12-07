@@ -13,6 +13,10 @@ Prepare a release readiness report when requested. Inputs: Approved scope, chang
 
 Reconcile acceptance criteria, actual file changes, main-chat checks, documentation and known exceptions. Assess compatibility and breaking-contract impacts. Propose a version and changelog content with evidence and blockers. Mark readiness only for verified scope; unavailable mandatory checks prevent an unqualified ready verdict.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check readiness evidence and unresolved findings. Ask the user for any required release decision. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 Produce a release-readiness report with the proposed version and changelog, evidence, limits, and next user decision. This skill prepares the release record. Git changes, merges, deployments, and publication require separate authorisation.

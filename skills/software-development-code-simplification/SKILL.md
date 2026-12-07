@@ -15,6 +15,10 @@ After coding, run this review automatically with testing, code review and securi
 
 Compare the actual diff with the existing feature, its related callers, and its approved shared owner. Search beyond the edited files for another implementation of the same rule. Check whether an ordinary correction would need edits in more than one place. If a follow-on feature is already approved, check what it would need to add. Compare any new component with a direct call or a small change to the owner. Record concrete duplication or unnecessary layers as findings with file references and the smallest safe correction. Make authorised in-scope reductions and propose larger changes. Re-run checks for changed behaviour and retain the required safeguards.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check that proposed reductions preserve the requirements and the safeguards. Record which changes need user approval. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 Simplification assessment, justified exceptions and scoped proposals. Include decisions, deliverable references, evidence, risks/blockers and next action. Does not authorise cleanup or remove required safeguards.

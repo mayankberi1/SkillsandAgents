@@ -9,7 +9,7 @@ description: "Track coding work through visible stages, approvals and evidence i
 
 Use this skill for the coding workflow commands in `commands/`. The main chat owns the task, the records and the next action. The main chat may ask a separate assistant to review a proposal or change when the user and environment allow it. A separate reviewer does not take ownership of the workflow. Report who performed each check.
 
-Commands name the task skills to load. Load each named skill before you use it. If a required skill is missing, stop and tell the user. This skill defines shared stage, approval and reporting rules; task skills define how to do the work.
+Commands name the task skills to load. For a direct development request, load the same skills as for the equivalent command. Load each named skill before you use it. If a required skill is missing, stop and tell the user. This skill defines shared stage, approval and reporting rules; task skills define how to do the work.
 
 ## Show each stage
 
@@ -72,7 +72,7 @@ For execution modes `single` and `queue`, keep the active item and approved queu
 
 Backlog approval makes only the named scope Ready. A direct feature request permits adding and planning that feature; it does not approve requirements, design, implementation, or release. Keep other ranks. Ask before switching active work or changing approved scope. Do not add new proposals to an approved queue without approval.
 
-Mark an item Done only after you reconcile its approved implementation, checks, review findings, pull request and completion record. Record merge state separately. Preserve failed attempts. Changes to material scope or rank require approval and invalidate affected later approvals and evidence.
+Mark an item Done only after you reconcile its approved implementation, checks, review findings, verified feature commit and completion record. Record merge state separately. Preserve failed attempts. Changes to material scope or rank require approval and invalidate affected later approvals and evidence.
 
 ## Epics
 
@@ -80,19 +80,19 @@ An epic groups features that serve one outcome. Keep it in the existing product 
 
 Save a new epic as Proposed. The user may approve the epic and the listed feature scopes in one decision. Record exactly which revisions the decision covers. Reuse valid approvals for unchanged feature scopes. Ask the user before changing the approved outcome, completion criteria or required membership. A new epic revision does not invalidate unrelated feature approvals.
 
-`/implement epic <epic-id>` starts the approved members under the feature batch rules. The main chat coordinates dependencies, shared decisions and questions for the user. Use the review surrogate on routine decisions within the approved epic and feature scopes. Skip work that is complete or already owned by another agent. Report paused, blocked and unapproved members separately and continue eligible work. On a later run, check existing records, pull requests and merge state before resuming.
+`/implement epic <epic-id>` starts the approved members under the feature batch rules. The main chat coordinates dependencies, shared decisions and questions for the user. Use the review surrogate on routine decisions within the approved epic and feature scopes. Skip work that is complete or already owned by another agent. Report paused, blocked and unapproved members separately and continue eligible work. On a later run, check existing records, feature branches and merge state before resuming.
 
 For epic completion, confirm that each required feature's changes reached the target branch and verify the combined outcome against the epic's completion criteria. Record the checked revision, evidence and remaining gaps. Keep the epic open while a required merge or combined check is pending.
 
-## Branches and pull requests for every feature
+## Feature branches and manual merge
 
-Use this workflow for each implementation, whether it covers one feature, a parallel batch, or an epic. An explicit implementation request authorises the branch, commit, push and pull request for the named work within approved scope. Planning, review, and status requests grant no Git write authorisation. Merge and release require separate authorisation.
+Use this workflow for each implementation, whether it covers one feature, a parallel batch, or an epic. An explicit implementation request authorises a local feature branch, worktree and commits for the named work within approved scope. Planning, review and status requests grant no Git write authorisation. End delivery at the verified local commit. The user merges development branches into local `main` and handles pushes. Do not push, open a pull request, or merge on the user's behalf as part of this workflow.
 
-Before coding, confirm the receiving repository and target branch, normally `main`. Fetch that branch and create a unique feature branch such as `codex/bl-041-short-title` in a separate worktree. Record the branch, worktree and starting revision in the feature record. The main chat can set up the worktree if needed. Preserve unrelated working files. On resume, confirm the existing branch and worktree before reusing them. For existing local work, identify and carry over only the feature changes, then check them against the fetched baseline. Report a blocker if the destination or feature changes cannot be identified safely.
+Before coding, confirm the repository and local target branch, normally `main`. Use its current local commit as the baseline for a unique feature branch such as `codex/bl-041-short-title` in a separate worktree. Record the branch, worktree and starting revision in the feature record. The main chat can set up the worktree if needed. Preserve unrelated working files. On resume, confirm the existing branch and worktree before reusing them. For existing local work, identify and carry over only the feature changes, then check them against the local baseline. Report a blocker if the destination or feature changes cannot be identified safely.
 
-If a feature needs code from another feature, wait until that code reaches the target branch. Fetch again before starting the dependent feature. Check overlapping changes against the target branch and any open pull requests.
+If a feature needs code from another feature, verify that the user merged it into the local target branch before starting the dependent feature. Check overlapping changes against that branch and other active feature branches.
 
-After testing and all required reviews pass, commit only the feature changes, push the branch and open or update one pull request into the target branch. Verify that the commit matches the reviewed changes. If it differs, repeat the affected checks. Leave unrelated code and shared backlog records out of the pull request. Include the feature ID, purpose, checks and evidence limits. Look for an existing pull request for the same branch and target before creating one. Record and report the pull request link and merge state. If delivery fails, retain the work and report the last verified step and what blocked the next one.
+After testing and all required reviews pass, commit only the feature changes. Exclude unrelated code and shared backlog records. Verify that the committed changes match the reviewed changes. If they differ, repeat the affected checks. Record and report the feature branch, worktree, verified commit and target branch. Mark the branch ready for manual merge only when this evidence is complete. Leave the branch available for the user. If a step fails, retain the work and report the last verified step and the blocker.
 
 ## Parallel feature work
 
@@ -110,36 +110,40 @@ The main chat coordinates the batch and writes the shared backlog. Read the curr
 
 Give each agent its feature ID, approved scope revision, relevant preferences, record location and baseline. Tell it to load the workflow, review surrogate and applicable stage skills. The agent owns its feature record and works in its assigned Git worktree. It can proceed through requirements, applicable architecture, design and planning before it reserves implementation files. It must send the planned file list and shared contracts to the main chat before editing implementation files or shared documents. The main chat checks ownership against other active features and confirms the reservation. If planned files overlap, run those edits in order and refresh the later feature’s baseline and evidence before it edits. A blocked dependency waits for verified completion.
 
-The surrogate resolves routine choices. When a feature needs the user's decision, the agent saves its progress and reports the feature ID, the decision, its recommendation and what depends on the answer. The main chat groups open questions by feature and continues independent work while it waits. Resume the affected feature from its record after the answer. Return each feature's stage, checks, pull request link when available, blockers and next action. Completion of a batch does not authorise release or merge.
+The surrogate resolves routine choices. When a feature needs the user's decision, the agent saves its progress and reports the feature ID, the decision, its recommendation and what depends on the answer. The main chat groups open questions by feature and continues independent work while it waits. Resume the affected feature from its record after the answer. Return each feature's stage, checks, feature branch and commit when available, readiness for manual merge, blockers and next action. Completion of a batch does not authorise release or merge.
 
 ## Review surrogate
 
-Load `review-surrogate` for routine choices and stage decisions inside approved scope. Apply it by default in single-feature runs and parallel batches. When an eligible proposal meets the agreed criteria, record the surrogate's decision and continue. When the user explicitly resolves a material choice, record that decision and continue if no other user decision remains. Follow a user's request to review a proposal before work proceeds. Keep evidence and decisions in the named feature record.
+Load `review-surrogate` before the first stage that applies. Every stage skill uses it to review its output in a separate pass before the stage can advance. Apply the same check when this workflow owns a stage, including discovery and local handoff. The main chat can do this pass. Identify it as a main-chat review. Use a separate reviewer only when the user and environment allow it.
+
+Give the surrogate the stage and revision, approved scope, relevant decisions, actual outputs, and evidence. Record the reviewer, result, evidence, open findings, and any user approval in the feature record. Use one of three results: **Accept** for an eligible decision within approved scope, **Revise** for an incomplete or incorrect output, or **Needs user decision** for a reserved approval. Record direct user approvals separately. The surrogate does not replace a technical, security, or testing check.
+
+Before starting a stage, check the saved decisions and evidence for all applicable predecessor stages. If a required decision or check is missing, return to that stage. State and record why any stage does not apply. A request to build, a previously written commit, or a passing test cannot substitute for a missing stage decision. If the work changes after review, repeat the affected check before advancing.
 
 ## Stage order and approval gates
 
 Run only the stages that apply to the request. Show each stage as described above and stop at these gates:
 
-1. **Discovery and backlog:** ask about goals and priorities, brainstorm options as useful, then present a ranked draft and exact revision. Wait for approval before treating an item as Ready.
+1. **Discovery and backlog:** ask about goals and priorities, brainstorm options as useful, then present a ranked draft and exact revision. Have the surrogate check evidence and overlap. Wait for the user's scope and rank approval before treating an item as Ready.
 2. **Requirements:** present scope, exclusions and observable acceptance criteria. Apply the review surrogate to confirm requirements and criteria that follow directly from the approved backlog scope. Ask the user to decide any new or materially ambiguous requirement.
-3. **Architecture:** ask about material technical choices. Compare credible options and present the recommendation with evidence. Ask for approval of material architecture choices. When the existing architecture already supports the feature, record the reason and proceed.
+3. **Architecture:** ask about material technical choices. Compare credible options and present the recommendation with evidence. Have the surrogate check reuse and boundaries against the code. Ask the user to approve material architecture choices. When the existing architecture already supports the feature, record that evidence and the surrogate decision.
 4. **Solution and UI design:** ask about unresolved behaviour and user choices. Present contracts, flows, states, decisions and criteria. Apply the review surrogate.
 5. **Iteration plan:** ask about any remaining delivery choices. Present affected files, coding approach, steps, checks, limits and risks. Apply the review surrogate.
 6. **Coding:** before editing, present the detailed coding plan described above and apply the review surrogate. Change only approved files and behaviour.
 7. **Testing, code review, security review and simplification review:** after coding, run all four stages automatically. Run them in parallel when the available tools and task allow it. Show the approach and any material choices, but do not wait for approval to start. Report each result and any blocker. Record the surrogate’s acceptance decision before marking the feature Done.
 8. **Follow-up changes:** show proposed changes from review findings and get approval before making them. After approved changes, run the relevant checks again.
-9. **Completion or release:** reconcile the checks, reviews and Git delivery record. Report local verification, pull request and merge state separately. Get separate approval before merging, deploying or releasing.
+9. **Completion or release:** have the surrogate check the final evidence and the verified local commit. Report local verification and merge state separately. Hand the local feature branch to the user for manual merge. Get separate approval before deploying or releasing.
 
 Approval of one stage does not approve later stages. Keep review findings separate from task status. Do not mark a feature Done when a required check is missing or a blocking finding remains.
 
 ## Development completion summary
 
-Save and show a summary for each completed feature in single, parallel, and epic runs. Use the actual diff against the approved baseline. When a feature has a pull request, check that the summary matches its reviewed changes. If work stops before completion, show the available results and which checks or delivery steps are pending.
+Save and show a summary for each completed feature in single, parallel, and epic runs. Use the actual diff against the approved baseline. Check that the summary matches the reviewed changes in the feature commit. If work stops before completion, show the available results and which checks or delivery steps are pending.
 
 - **Files:** List added and modified file paths and give the purpose of each change. Include removed or renamed files when applicable.
 - **Functions and methods:** List each added or modified function or method by file and name. State what changed. Report when there are no function or method changes.
 - **Checks and findings:** Use separate headings for Testing, Code review, Security review, and Simplification review. For each, state the result, who performed the check, and whether the review was independent. Include test counts when available, and say when no findings were found. For each finding, give its location, severity when assigned, and current status. Use Open, Fixed and verified, Fix pending verification, or Accepted by the user. Keep resolved findings in the report. Include evidence for a fix or the user's decision to accept a finding. Report checks that did not run or could not be verified.
-- **Delivery:** Give the feature branch, pull request link, and merge state when verified. State any blocker and the next authorised action.
+- **Delivery:** Give the feature branch, worktree, verified commit, target branch and merge state. State any blocker and the next authorised action.
 
 ## Permissions and limits
 

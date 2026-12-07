@@ -15,6 +15,10 @@ After coding, run these checks automatically with code review, security review a
 
 Derive risk-based cases from requirements without relying only on implementation claims. Exercise applicable unit/integration/regression/negative and critical end-to-end paths; reuse existing data/tools. Include lint/type/security checks when applicable. Record exact command, environment and result; map evidence to criterion IDs. Mocks do not establish integration. Do not rerun flaky failures until green; diagnose or escalate.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check that the results cover the acceptance criteria and failure cases. Record any unverified behavior or missing evidence. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 Passed/Failed/Not run/Blocked/Not verified evidence and gaps. Include decisions, deliverable references, evidence, risks/blockers and next action. This skill guides checks by the main chat; it does not make them independent. Tests may write artifacts and need tool authorisation.

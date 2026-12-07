@@ -15,6 +15,10 @@ Follow the collaborative discovery rules in software-development-workflow. Ask a
 
 Map journeys to screens and navigation. Specify normal/loading/empty/error states, input validation and recovery. Include accessibility and responsive requirements. Use wireframes when they resolve uncertainty; no mandatory prototype. Define observable acceptance behaviour and apply the shared workflow rules for user and surrogate decisions.
 
+## Stage review
+
+Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check the user flows, accessible interactions, error states, and recovery against the approved requirements. Save the decision and any approval needed under the shared workflow.
+
 ## Outputs and boundaries
 
 UI proposal, state specifications and criteria. Include decisions, deliverable references, evidence, risks/blockers and next action. Testing-verification validates behaviour; no implementation.

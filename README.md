@@ -63,12 +63,12 @@ Platform-specific installer scripts for deploying skills to various agent runtim
 
 ## Backlog-driven development
 
-Use the skills and command prompts for the coding workflow. The main chat runs each stage and shows its result, evidence, open issues and next step. The review surrogate applies your recorded preferences to routine choices and eligible stage decisions. A separate assistant can review changes when the user and environment allow it. Existing skill installers do not automatically register command prompts; add them to your harness as commands for the main agent.
+Use the skills and command prompts for the coding workflow. Each stage skill calls for a separate review-surrogate pass and a recorded decision before the next stage. The main chat can do this pass and reports who did it. A separate assistant can review changes when you and the environment allow it. Existing skill installers do not register command prompts. Add them to your app if you want to use them as commands.
 
 - `/backlog <direction>`: load `software-development-workflow` and `software-development-requirements` to inspect project evidence, research sources and prepare a ranked backlog. Show the draft and exact revision for approval before requirements work.
 - `/plan <feature or backlog ID>`: load `software-development-workflow` and `software-development-requirements` to match or save the requested feature, then prepare requirements, applicable designs and an iteration plan in visible stages. Use the shared workflow approval rules.
 - `/plan next backlog item` or `/plan next feature`: select work from the approved queue using the saved execution mode.
-- `/implement <feature or iteration ID>`: implement the approved work in its own branch and worktree. Run tests and reviews, then commit, push, and open a pull request. The same delivery steps apply to each feature in a batch or epic. Merge and release need separate authorisation.
+- `/implement <feature or iteration ID>`: implement the approved work in its own branch and worktree. Run tests and reviews, then commit locally and report the branch for you to merge into local `main`. You handle any push. The same steps apply to each feature in a batch or epic.
 - `/review <iteration ID>`: load `software-development-testing`, `software-development-code-review`, `software-development-code-simplification`, `software-development-security` and `review-surrogate`. Checks start automatically after coding and run in parallel when possible.
 
 The target project's `docs/product-backlog.md` stores feature IDs, rank, scope, evidence, approvals, status, stage and lifecycle links. The main chat maintains the record when its tool access permits. Backlog approval does not replace later approvals. A direct feature request handles only that feature; saved queue state resumes through the approval, next and resume commands. The review report identifies who performed each check.
@@ -86,8 +86,8 @@ To start several features together:
 ### Deliver an epic
 
 1. Run `/backlog epic <outcome>` to propose an epic and its features. Approve the epic outcome and the feature scopes you want.
-2. Run `/implement epic EP-001` with the approved epic ID. The main chat starts eligible features using the parallel workflow. Each feature keeps its own branch and pull request.
-3. Run `/status EP-001` to see progress, open decisions, and pull requests. Run the implement command again to resume after a decision or merge. The epic closes after its required changes reach `main` and the combined outcome passes its checks.
+2. Run `/implement epic EP-001` with the approved epic ID. The main chat starts eligible features using the parallel workflow. Each feature keeps its own branch for manual merge.
+3. Run `/status EP-001` to see progress, open decisions and which branches are ready to merge. Run the implement command again to resume after a decision or merge. The epic closes after its required changes reach `main` and the combined outcome passes its checks.
 
 ## Installation
 
