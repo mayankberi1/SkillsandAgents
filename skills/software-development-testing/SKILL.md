@@ -17,7 +17,7 @@ Derive risk-based cases from requirements without relying only on implementation
 
 ## Stage review
 
-Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check that the results cover the acceptance criteria and failure cases. Record any unverified behavior or missing evidence. Save the decision and any approval needed under the shared workflow.
+Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check that the results cover the acceptance criteria and failure cases. Record any unverified behavior or missing evidence. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 

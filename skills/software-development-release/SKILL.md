@@ -15,7 +15,7 @@ Reconcile acceptance criteria, actual file changes, main-chat checks, documentat
 
 ## Stage review
 
-Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check readiness evidence and unresolved findings. Ask the user for any required release decision. Save the decision and any approval needed under the shared workflow.
+Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check readiness evidence and unresolved findings. Ask the user for any required release decision. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 

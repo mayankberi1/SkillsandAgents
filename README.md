@@ -20,7 +20,7 @@ Each subdirectory follows the Agent Skills open standard: a top-level `SKILL.md`
 | 9 | `skill-settings-provider` | Shared non-secret settings for skills |
 | 10 | `user-profile` | Save, read, and update user profile details |
 | 11 | `xlsx` | Microsoft Excel (.xlsx) spreadsheet handling |
-| 12 | `review-surrogate` | Apply the user's review judgment to routine design and trade-off decisions inside approved scope; escalates hard gates |
+| 12 | `software-development-coordinator` | Manage development stages, routine decisions, reviews, and local branch handoff |
 | 13 | `google-tasks` | Find Google task lists and read open or completed tasks, due dates, and notes |
 | 14 | `calendar` | Read Google Calendar events and busy times for a date range |
 
@@ -63,25 +63,25 @@ Platform-specific installer scripts for deploying skills to various agent runtim
 
 ## Backlog-driven development
 
-Use the skills and command prompts for the coding workflow. Each stage skill calls for a separate review-surrogate pass and a recorded decision before the next stage. The main chat can do this pass and reports who did it. A separate assistant can review changes when you and the environment allow it. Existing skill installers do not register command prompts. Add them to your app if you want to use them as commands.
+Use [software-development-coordinator](skills/software-development-coordinator/SKILL.md) in the main development chat. The coordinator owns the stages, routine decisions, and completion summary. Stage skills return their work and evidence for a separate coordinator review before the next stage. When you and the environment allow it, a separate reviewer can provide independent findings. Existing skill installers do not register command prompts. Add them to your app if you want to use them as commands.
 
-- `/backlog <direction>`: load `software-development-workflow` and `software-development-requirements` to inspect project evidence, research sources and prepare a ranked backlog. Show the draft and exact revision for approval before requirements work.
-- `/plan <feature or backlog ID>`: load `software-development-workflow` and `software-development-requirements` to match or save the requested feature, then prepare requirements, applicable designs and an iteration plan in visible stages. Use the shared workflow approval rules.
+- `/backlog <direction>`: use the coordinator and requirements skill to inspect evidence and prepare a ranked backlog. Approve the exact scope and rank before requirements work.
+- `/plan <feature or backlog ID>`: use the coordinator and requirements skill to match or save the feature, then prepare requirements, applicable designs, and an iteration plan.
 - `/plan next backlog item` or `/plan next feature`: select work from the approved queue using the saved execution mode.
 - `/implement <feature or iteration ID>`: implement the approved work in its own branch and worktree. Run tests and reviews, then commit locally and report the branch for you to merge into local `main`. You handle any push. The same steps apply to each feature in a batch or epic.
-- `/review <iteration ID>`: load `software-development-testing`, `software-development-code-review`, `software-development-code-simplification`, `software-development-security` and `review-surrogate`. Checks start automatically after coding and run in parallel when possible.
+- `/review <iteration ID>`: the coordinator runs the testing, code review, simplification, and security skills. Checks start automatically after coding and run in parallel when possible.
 
 The target project's `docs/product-backlog.md` stores feature IDs, rank, scope, evidence, approvals, status, stage and lifecycle links. The main chat maintains the record when its tool access permits. Backlog approval does not replace later approvals. A direct feature request handles only that feature; saved queue state resumes through the approval, next and resume commands. The review report identifies who performed each check.
 
-The shared rules live in `skills/software-development-workflow/SKILL.md`. Each command names the task skills to load. Task skills describe how to do their work; command prompts set the task and order. Tool permissions remain in the harness and are not enforced by skills.
+The coordinator applies your recorded preferences to routine choices. It asks you to approve material choices and records those approvals separately. The old `review-surrogate` and `software-development-workflow` names direct existing prompts to the coordinator. Tool permissions remain with your app.
 
-Use `review-surrogate` to answer routine design and trade-off questions with the user's judgment inside approved scope. It records its decisions as AI surrogate decisions with reasons and escalates scope changes, material architecture, new dependencies, security risks, destructive actions and releases.
+In Codex, select `$software-development-coordinator` in the main chat. In OpenCode, you can use [the coordinator primary agent](agents/coordinator.md). After installing the skills, copy that file to `.opencode/agents/coordinator.md` in the project and select the coordinator as the primary agent. See the [OpenCode agent guide](https://opencode.ai/docs/agents/).
 
 To start several features together:
 
 1. Run `/backlog <direction>`. Ask for the number of features you want. Approve the list or the feature IDs you want to pursue.
 2. Run `/implement parallel BL-041 BL-042 BL-043`, using your approved IDs. This starts each feature at its saved stage and follows the shared implementation steps. A separate agent handles each eligible feature when agent slots are available.
-3. Answer questions that need your judgment. The review surrogate applies your preferences to routine decisions, and independent work continues while a feature waits. Use `/status` to see progress.
+3. Answer questions that need your judgment. The coordinator applies your preferences to routine decisions and continues independent work while a feature waits. Use `/status` to see progress.
 
 ### Deliver an epic
 

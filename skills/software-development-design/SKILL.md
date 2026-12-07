@@ -15,11 +15,11 @@ Before design work, identify material decisions and ask the user focused questio
 
 Specify responsibilities, interfaces, data, validation, and error paths. Trace each shared operation from its callers to the approved owner. Show which existing function or interface each caller will use. For any new helper, explain the current behaviour it adds and why the owner cannot supply it with less code or fewer places to change. Apply the shared coding standard. Use a diagram where it helps explain a significant flow or boundary.
 
-List every affected or new file and its purpose. For each file, list the new or changed functions, classes, interfaces, types, and other key code structures, and state the purpose of each. Mark existing structures separately from new ones. If implementation details remain uncertain, state that clearly instead of inventing names. Include the main inputs, outputs, responsibilities and links between the structures. Present this file and code structure list, contracts, flows, states and decisions as part of the complete design. Apply the shared workflow rules for user and surrogate decisions before iteration planning or coding.
+List every affected or new file and its purpose. For each file, list the new or changed functions, classes, interfaces, types, and other key code structures, and state the purpose of each. Mark existing structures separately from new ones. If implementation details remain uncertain, state that clearly instead of inventing names. Include the main inputs, outputs, responsibilities and links between the structures. Present this file and code structure list, contracts, flows, states and decisions as part of the complete design. Apply the coordinator's approval rules before iteration planning or coding.
 
 ## Stage review
 
-Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check the contracts, changed files, and failure paths against the approved requirements and architecture. Check that the design uses the existing owner where possible. Save the decision and any approval needed under the shared workflow.
+Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check the contracts, changed files, and failure paths against the approved requirements and architecture. Check that the design uses the existing owner where possible. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 

@@ -17,7 +17,7 @@ Reconcile the complete new, modified, and deleted file inventory with the approv
 
 ## Stage review
 
-Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check that the findings cover the full diff and that each finding has evidence and a status. Keep follow-up edits subject to user approval. Save the decision and any approval needed under the shared workflow.
+Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check that the findings cover the full diff and that each finding has evidence and a status. Keep follow-up edits subject to user approval. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 

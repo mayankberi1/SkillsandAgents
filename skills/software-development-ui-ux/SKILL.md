@@ -11,13 +11,13 @@ Specify user journeys and accessible screen interactions. Inputs: Approved requi
 
 ## Procedure
 
-Follow the collaborative discovery rules in software-development-workflow. Ask about users, tasks, accessibility, devices and preferences; discuss representative journeys and state transitions. Brainstorm interaction options or useful wireframes with the user and confirm behaviour rather than inventing material experience choices.
+Follow the collaborative discovery rules in software-development-coordinator. Ask about users, tasks, accessibility, devices and preferences; discuss representative journeys and state transitions. Brainstorm interaction options or useful wireframes with the user and confirm behaviour rather than inventing material experience choices.
 
-Map journeys to screens and navigation. Specify normal/loading/empty/error states, input validation and recovery. Include accessibility and responsive requirements. Use wireframes when they resolve uncertainty; no mandatory prototype. Define observable acceptance behaviour and apply the shared workflow rules for user and surrogate decisions.
+Map journeys to screens and navigation. Specify normal/loading/empty/error states, input validation and recovery. Include accessibility and responsive requirements. Use wireframes when they resolve uncertainty; no mandatory prototype. Define observable acceptance behaviour and apply the coordinator's approval rules.
 
 ## Stage review
 
-Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check the user flows, accessible interactions, error states, and recovery against the approved requirements. Save the decision and any approval needed under the shared workflow.
+Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check the user flows, accessible interactions, error states, and recovery against the approved requirements. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 

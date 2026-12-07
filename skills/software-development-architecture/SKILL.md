@@ -7,7 +7,7 @@ description: "Evaluate boundaries, dependency direction and architectural altern
 
 ## Activation and inputs
 
-Evaluate boundaries, dependencies, and architectural alternatives. Apply the shared coding standard in `software-development-workflow`.
+Evaluate boundaries, dependencies, and architectural alternatives. Apply the shared coding standard in `software-development-coordinator`.
 Inputs: Approved requirements and existing architecture/code. 
 Read applicable central AGENTS.md; this capability grants no additional authorisation.
 
@@ -19,7 +19,7 @@ For a material choice, compare at least two credible options. Start with using t
 
 ## Stage review
 
-Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check ownership, boundaries, reuse, and the alternatives against the actual code. Record which choices the user must approve. Save the decision and any approval needed under the shared workflow.
+Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check ownership, boundaries, reuse, and the alternatives against the actual code. Record which choices the user must approve. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 

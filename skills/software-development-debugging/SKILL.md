@@ -15,7 +15,7 @@ For defects reproduce, isolate cause and test hypotheses; change only approved s
 
 ## Stage review
 
-Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check the evidence for the cause and the proposed recovery. Escalate any change to approved scope, risk, or permissions. Save the decision and any approval needed under the shared workflow.
+Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check the evidence for the cause and the proposed recovery. Escalate any change to approved scope, risk, or permissions. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 

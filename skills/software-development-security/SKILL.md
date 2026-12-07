@@ -17,7 +17,7 @@ Reconcile the complete new/modified/deleted file inventory with actual files and
 
 ## Stage review
 
-Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check coverage of changed files, trust boundaries, evidence, and open risks. Send any risk acceptance decision to the user. Save the decision and any approval needed under the shared workflow.
+Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check coverage of changed files, trust boundaries, evidence, and open risks. Send any risk acceptance decision to the user. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 

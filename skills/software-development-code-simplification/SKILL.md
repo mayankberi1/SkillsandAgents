@@ -17,7 +17,7 @@ Compare the actual diff with the existing feature, its related callers, and its 
 
 ## Stage review
 
-Load `review-surrogate` and apply it in a separate pass before marking this work complete. Check that proposed reductions preserve the requirements and the safeguards. Record which changes need user approval. Save the decision and any approval needed under the shared workflow.
+Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check that proposed reductions preserve the requirements and the safeguards. Record which changes need user approval. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 
