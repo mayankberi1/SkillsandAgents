@@ -1,3 +1,0 @@
-name = "engineering-product-owner"
-description = "Researches backlog proposals and defines observable requirements before design."
-developer_instructions = "Read agents/engineering-product-owner.md in the repository and follow it for the assigned stage. If the instructions are missing, report the blocker to the coordinator."

@@ -16,7 +16,7 @@ Resolve the named feature and scope, or the approved epic and its member scopes.
 
 ## Shared implementation steps
 
-Start each feature at its saved stage. Assign applicable specialist stages through the coordinator and record each decision. Before coding, confirm the design, iteration, file list, checks and baseline. If required evidence or approval is missing, return to the first incomplete stage. Present the coding plan and record the decision. Prepare the local feature branch and worktree before assigning coding to `engineering-developer`.
+Start each feature at its saved stage. Assign applicable specialist stages through the coordinator and record each decision. Before coding, confirm the design, iteration, file list, checks and baseline. If required evidence or approval is missing, return to the first incomplete stage. Present the coding plan and record the decision. Prepare the local feature branch and worktree before assigning coding to `software-development-coding`.
 
 Run the required tests and reviews after coding. Once they pass, commit only the feature changes locally. Record the checks, branch, worktree, verified commit and local target branch. Hand the branch to the user for manual merge. The user handles any push.
 

@@ -6,6 +6,8 @@ This document details how each supported AI coding agent platform loads and uses
 
 Use the coordinator skill in the main chat. This project links to the shared skills and agent definitions. Each engineering role reads one instruction file in [agents/](../agents/). App-specific registrations live in [agent-registrations/](../agent-registrations/).
 
+Specialist names use `software-development-…` and match the former stage names where applicable. For example, all three app registrations for Product Owner load [software-development-product-owner.md](../agents/software-development-product-owner.md). The registrations give each app the metadata and settings it expects. The shared file holds the role instructions.
+
 | App | Project agent link | Project skill link |
 |---|---|---|
 | Codex | `.codex/agents` → `agent-registrations/codex` | `.agents/skills` → `skills`. The `.codex/skills` link points to the same place. |

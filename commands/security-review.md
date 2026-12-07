@@ -16,7 +16,7 @@ Identified scope/baseline and complete affected-file inventory.
 
 ## Behaviour
 
-Assign the actual changes to `engineering-security-reviewer` using the coordinator's specialist rules. The reviewer checks every file in the approved scope, uses approved scans when available, and returns verdicts, severity, evidence, and tool limits. Record who reviewed the changes and whether they authored any of the work.
+Assign the actual changes to `software-development-security` using the coordinator's specialist rules. The reviewer checks every file in the approved scope, uses approved scans when available, and returns verdicts, severity, evidence, and tool limits. Record who reviewed the changes and whether they authored any of the work.
 
 ## Outputs
 

@@ -17,15 +17,15 @@ Start a separate subagent for each applicable specialist stage. Use the exact ro
 
 | Stage | Subagent |
 |---|---|
-| Backlog discovery and requirements | `engineering-product-owner` |
-| Architecture | `engineering-architect` |
-| Solution design | `engineering-solution-designer` |
-| UI and interaction design, when applicable | `engineering-ui-designer` |
-| Coding and approved fixes | `engineering-developer` |
-| Acceptance and failure testing | `engineering-tester` |
-| Code review | `engineering-code-reviewer` |
-| Security review | `engineering-security-reviewer` |
-| Simplification review | `engineering-simplification-reviewer` |
+| Backlog discovery and requirements | `software-development-product-owner` |
+| Architecture | `software-development-architecture` |
+| Solution design | `software-development-design` |
+| UI and interaction design, when applicable | `software-development-ui-ux` |
+| Coding and approved fixes | `software-development-coding` |
+| Acceptance and failure testing | `software-development-testing` |
+| Code review | `software-development-code-review` |
+| Security review | `software-development-security` |
+| Simplification review | `software-development-code-simplification` |
 
 Give each subagent the feature ID, assigned stage, approved scope, relevant decisions, baseline, worktree, and expected output. The developer may edit only the assigned files. The tester may write temporary test artifacts outside the reviewed files. Architecture, design, testing, and review agents leave the reviewed files unchanged.
 

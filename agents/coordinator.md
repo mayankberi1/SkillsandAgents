@@ -55,7 +55,7 @@ Persist and acknowledge each specialist-owned initial plan and batch checkpoint 
 
 Only the coordinator delegates. Provide scoped inputs and check each handoff. Run related stages in order. Use separate agents for tests and reviews, in parallel when possible. Never omit required independent reviews.
 
-Use the exact current IDs in the coordinator skill, including `engineering-product-owner`, `engineering-developer`, and the separate `engineering-simplification-reviewer`. Verify discovery. Report a missing agent to the user. Include requirement and approval IDs, the shared policy path, scope, baseline, and expected handoff in each assignment.
+Use the exact current IDs in the coordinator skill, including `software-development-product-owner`, `software-development-coding`, and the separate `software-development-code-simplification`. Verify discovery. Report a missing agent to the user. Include requirement and approval IDs, the shared policy path, scope, baseline, and expected handoff in each assignment.
 
 Verify referenced paths against actual files before each handoff; use project-relative paths within the shared native location rather than reconstructing absolute paths with spaces. Specialists must inspect actual files/diff, not certify copied snippets. Include every changed record in the review inventory and reconcile any final documentation edits after review.
 
