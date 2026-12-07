@@ -4,15 +4,15 @@ This document details how each supported AI coding agent platform loads and uses
 
 ## Engineering subagents
 
-Install the coordinator skill and use it in the main chat. Each engineering role reads one instruction file in [agents/](../agents/). The project definitions register the roles with each app.
+Use the coordinator skill in the main chat. This project links to the shared skills and agent definitions. Each engineering role reads one instruction file in [agents/](../agents/). App-specific registrations live in [agent-registrations/](../agent-registrations/).
 
-| App | Project definitions |
-|---|---|
-| Codex | `.codex/agents/` |
-| Claude Code | `.claude/agents/` |
-| OpenCode | `.opencode/agents/` |
+| App | Project agent link | Project skill link |
+|---|---|---|
+| Codex | `.codex/agents` → `agent-registrations/codex` | `.agents/skills` → `skills`. The `.codex/skills` link points to the same place. |
+| Claude Code | `.claude/agents` → `agent-registrations/claude` | `.claude/skills` → `skills` |
+| OpenCode | `.opencode/agents` → `agent-registrations/opencode` | `.opencode/skills` → `skills` |
 
-To use the roles in another project, copy the definitions for that app and the `agents/engineering-*.md` files to the same paths in that project. When using OpenCode, you can also copy the [primary coordinator](../agents/coordinator.md) to `.opencode/agents/coordinator.md` and select it.
+The links work from a checkout that preserves symbolic links. The OpenCode agent directory also links to the [primary coordinator](../agents/coordinator.md). Select it to start a development chat. For another project, include the shared instruction files and the registrations for your app. Create the same links in that project.
 
 Use the coordinator to assign the developer, tester, and reviewers to separate sessions. Codex subagents inherit the parent session's permissions. The role instructions define who may edit the reviewed files. [Codex subagents](https://developers.openai.com/codex/subagents) · [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) · [OpenCode agents](https://opencode.ai/docs/agents/)
 
@@ -154,9 +154,9 @@ for importer, modname, ispkg in pkgutil.iter_modules(tools.__path__):
    ./installers/install.sh
    ```
 
-2. **Symlink for multi-platform access:** If you want skills available across multiple platforms without duplicating files, symlink from one location:
+2. **Personal skill link:** To use the repository skills in other projects, create a link at an unused app skill path. For example, with an existing `~/.agents` directory:
    ```bash
-   ln -s /path/to/SkillsandAgents/skills ~/.agents/skills/
+   ln -s /path/to/SkillsandAgents/skills ~/.agents/skills
    ```
 
 3. **Keep `SKILL.md` up to date** — this is the only file each platform reads at a minimum. All other behavior derives from what's in that file.

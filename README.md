@@ -75,7 +75,7 @@ The target project's `docs/product-backlog.md` stores feature IDs, rank, scope, 
 
 The coordinator applies your recorded preferences to routine choices. It asks you to approve material choices and records those approvals separately. Tool permissions remain with your app.
 
-Select `$software-development-coordinator` in the main chat. The project includes subagent definitions for Codex, Claude Code, and OpenCode. Each definition uses one instruction file in [agents/](agents/). To use the roles in another project, copy that folder and the definitions for your app. See the [platform setup guide](docs/PLATFORMS.md#engineering-subagents).
+Select `$software-development-coordinator` in the main chat. The project links Codex, Claude Code, and OpenCode to the shared skills and their own agent registrations. Each role uses one instruction file in [agents/](agents/). See the [platform setup guide](docs/PLATFORMS.md#engineering-subagents) for the link paths.
 
 To start several features together:
 
