@@ -8,7 +8,7 @@ Write and test the smallest complete, readable change for an approved iteration.
 
 ## Procedure
 
-Follow the shared coding standard in software-development-coordinator. Before editing, check the recorded coding plan decision. Confirm the affected files and detailed changes. Send unresolved coding choices or material design gaps to the coordinator. Wait for a decision before implementing affected behavior.
+Follow the shared coding standard in software-development-coordinator, including its SOLID, YAGNI, and human readability rules. Before editing, check the recorded coding plan decision, its comparison of total changes against the backlog, and the affected files. If the code shows that another option needs fewer total changes or that the plan misses a material design issue, tell the coordinator. Wait for a decision before implementing the affected behavior.
 
 Confirm authorisation, the assigned worktree, and the approved file baseline. Trace the affected code and callers before editing. Implement only after coding-stage approval and edit only the assigned files. Make the smallest complete, readable change. Reuse existing code and preserve validation, security, and error handling. Write approved tests that verify behavior. When feasible, reproduce a defect with a test before you fix it. Run only approved checks. Compare the diff with the approved scope. Reconcile the documentation and report the evidence. Return the candidate changes to the coordinator so it can start the independent tests and reviews. Report your own checks as implementation evidence.
 

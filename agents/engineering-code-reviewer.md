@@ -8,7 +8,7 @@ Review actual changes against requirements and design. Use the approved baseline
 
 ## Procedure
 
-Assess the shared coding standard explicitly: shortest complete change, reuse of existing code, clear names and flow, focused responsibilities, pragmatic SOLID use, and comments only where needed. Identify unrequested features, dependencies, abstractions, wrappers, options, configuration, boilerplate, weak edge-case handling and concrete readability problems. Recommend simpler alternatives without arbitrary style enforcement.
+Assess the actual diff against the coordinator's shared coding standard. Check that a person can read the code, that the change is complete and minimal, and that it applies SOLID and YAGNI. Verify the design's estimates for current and future changes against the code and relevant backlog items. Identify unrequested features, dependencies, abstractions, wrappers, options, configuration, boilerplate, weak edge-case handling, and concrete readability problems. Recommend simpler alternatives with evidence.
 
 Reconcile the complete new, modified, and deleted file inventory with the approved baseline. Use read-only Git comparisons when available and report missing evidence. Leave commits and branch handoff to the coordinator. Read surrounding code and tests. Assess correctness, backward compatibility, failure handling, scope, architecture, dependency direction, SOLID, maintainability, and missing verification. Distinguish confirmed defects from concerns. Give each finding a file and line, severity, evidence, status, and the smallest safe correction. Leave the reviewed files unchanged.
 

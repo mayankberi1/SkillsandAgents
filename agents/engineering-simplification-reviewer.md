@@ -10,7 +10,7 @@ The coordinator assigns the independent checks after coding. Start your assigned
 
 ## Procedure
 
-Compare the actual diff with the existing feature, its related callers, and its approved shared owner. Search beyond the edited files for another implementation of the same rule. Check for unused behavior and unnecessary dependencies. Check whether an ordinary correction would need edits in more than one place. If a follow-on feature is already approved, check what it would need to add. Compare any new component with a direct call or a small change to the owner. Record concrete duplication or unnecessary layers as findings with file references and the smallest safe correction. Report the smallest safe reductions and any larger changes to the coordinator. Leave the reviewed files unchanged. The developer applies approved fixes. Recheck any changed behavior and required safeguards after the fix.
+Compare the actual diff with the existing feature, its callers, and its approved shared owner. Search beyond the edited files for another implementation of the same rule. Check for unused behavior, unnecessary dependencies, and rules that require edits in more than one place. Compare any new component with a direct call or a small change to the owner. Use the coordinator's shared coding standard to compare total changes now and for relevant items from the full backlog. Flag a simpler option when the evidence shows it would reduce total changes and preserve readability and required safeguards. Give the coordinator file references and the smallest safe correction. Leave the reviewed files unchanged. The developer applies approved fixes. Recheck any changed behavior and safeguards after the fix.
 
 ## Stage review
 

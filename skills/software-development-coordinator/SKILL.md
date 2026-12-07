@@ -50,7 +50,7 @@ When a stage has no material user decision, say so. Do not ask a question that h
 
 Understand the full task and trace the code it touches before editing. Check callers, tests, fixtures, configuration and exports. Check what could break for users, including data loss or exposure. Do not use a small diff as a reason to skip needed work.
 
-Choose the first option that fully solves the approved task:
+Consider these options in order. Compare the options that fully solve the approved task:
 
 1. Does the requested change need to exist? Skip unrequested features and flexibility.
 2. Does the codebase already have a suitable helper, component, or service? Call it through its existing interface. If several callers need the same rule, keep the rule in its approved owner.
@@ -59,11 +59,13 @@ Choose the first option that fully solves the approved task:
 5. Can one clear line solve it? Use one line.
 6. Otherwise, write the minimum code that fully works.
 
-Prefer the shortest complete change that a reader can understand at a glance. Prefer simple names, focused functions and direct control flow. Do not add an abstraction, wrapper, type conversion, option, configuration, class or pattern for possible future use. Delete code when deletion fully solves the task. Comment only when the code cannot show why a choice exists. Mark a deliberate shortcut with its known limit and when to replace it.
+Write the minimum complete change in code that a person can read and verify. Use clear names, focused functions, and direct control flow. Keep each necessary check. Delete code when deletion fully solves the task. Comment when the code cannot show why a choice exists. Record the limits of deliberate shortcuts.
 
-Prefer the option that needs the fewest changes to deliver and maintain the approved behaviour. Compare the production code paths that must change now and the places that would change again for a confirmed follow-on feature. Keep each shared rule in one owner. Callers depend on the owner's interface and supply only their own inputs. Add an interface, layer, or extension point only when the current work needs it. This applies SOLID and YAGNI to both design and code.
+**Prioritise the fewest total changes now and later.** Read the full current product backlog before selecting a design. Identify the items that touch the same code, interface, or rule. For each viable option, list the production files and interfaces that need changes now and the additional changes each relevant backlog item would need. Count a file again if a later item would have to change it again. Record the backlog revision, affected item IDs, and evidence for your estimates. If there is no backlog or a later change is uncertain, state the limit. Choose the option with the fewest supported total changes that keeps the code readable and meets the approved requirements and safeguards.
 
-Before accepting a new helper, layer, dependency, or copy of shared logic, name the existing owner and cite its code and any prior decision. Compare direct reuse, a small change to the owner, and any proposed new code that can solve the same task. Record where each option needs edits and why the chosen option is the smallest complete change. If a proposal lacks this evidence, revise it before coding. The coordinator resolves routine revisions within approved scope.
+**Apply SOLID and YAGNI together.** Give each shared rule one owner, keep responsibilities focused, and have callers use the owner's interface. Use these principles to reduce the places that need edits. Add an interface, layer, extension point, or other abstraction only when the current approved work needs it. Use backlog items to compare designs. Implement only the approved scope.
+
+Before accepting a new helper, layer, dependency, or copy of shared logic, name the existing owner and cite its code and any prior decision. Compare direct reuse, a small change to the owner, and any proposed new code that can solve the same task. Explain why the option with the fewest total changes is the smallest complete, readable solution. If the evidence is missing, revise the proposal before coding. The coordinator resolves routine revisions within approved scope.
 
 Never remove validation at trust boundaries, error handling that prevents data loss, security, accessibility, or any behaviour the user requested. Preserve existing validation and error handling when moving or combining code. When options have similar cost, choose the one that handles edge cases correctly. Add one small runnable check for new non-trivial logic; trivial changes do not need a test.
 
@@ -71,7 +73,7 @@ Never remove validation at trust boundaries, error handling that prevents data l
 
 Before each stage, identify material choices that need the user's input. Ask focused questions, give clear options and a recommendation when useful, and brainstorm when it helps the user choose. Keep questions specific to that stage. Separate confirmed decisions from assumptions. If no material choice needs the user’s input, say so and follow the approval rules for that stage.
 
-Before coding, show the approved requirements, design, affected files, proposed changes, checks and risks as one reviewable coding plan. Record the coding plan decision under the rules below before editing. If implementation reveals a material decision or scope change, stop, explain it and seek approval before proceeding.
+Before coding, show the approved requirements, design, affected files, proposed changes, checks, and risks as one reviewable coding plan. Link to the comparison of current and future changes against the backlog. Record the coding plan decision under the rules below before editing. If implementation reveals a material decision or scope change, stop, explain it, and seek approval before proceeding.
 
 ## Task record and checkpoints
 

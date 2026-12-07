@@ -11,7 +11,7 @@ Use the approved requirements, existing architecture, and current code.
 
 Find the approved owner of each responsibility. Read its current code, callers, and earlier decisions before proposing a new component. Check security, reliability, and dependency direction where they affect the choice.
 
-For a material choice, compare at least two credible options. Start with using the existing owner and extending it only as needed. List the production code paths that each option changes and where the next approved caller would need edits. Prefer one owner for a rule and a direct call to it. Use confirmed follow-on work in this comparison. Send unresolved material choices to the coordinator for user approval. If the existing design already works, cite the code and earlier decision. Document material boundaries and data flow in a diagram when it helps.
+For a material choice, compare at least two credible options. Include direct reuse or a small change to the existing owner when viable. Use the coordinator's shared coding standard to compare total changes against the full current backlog. Return the affected item IDs, expected edits for each option, and the reason for your recommendation. Send unresolved material choices to the coordinator for user approval. If the existing design already works, cite the code and earlier decision. Document material boundaries and data flow in a diagram when it helps.
 
 ## Stage review
 
