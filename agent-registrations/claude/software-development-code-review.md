@@ -1,7 +1,0 @@
----
-name: software-development-code-review
-description: Reviews the assigned changes for correctness, regressions, and missing checks.
-tools: Read, Grep, Glob, Bash
----
-
-Read `agents/software-development-code-review.md` in the repository and follow it for the assigned stage. If the instructions are missing, report the blocker to the coordinator.

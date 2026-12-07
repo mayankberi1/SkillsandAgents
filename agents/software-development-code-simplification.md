@@ -2,6 +2,11 @@
 name: software-development-code-simplification
 description: Reviews the assigned changes for unnecessary complexity.
 mode: subagent
+tools: Read, Grep, Glob, Bash
+permissions:
+  - action: edit
+    resource: "*"
+    effect: deny
 ---
 
 # Simplification reviewer

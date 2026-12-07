@@ -4,15 +4,15 @@ This document details how each supported AI coding agent platform loads and uses
 
 ## Engineering subagents
 
-Use the [`software-development-coordinator` agent](../agents/software-development-coordinator.md) in the main chat. This project links to the shared skills and agent definitions. Each engineering role reads one instruction file in [agents/](../agents/). App-specific registrations live in [agent-registrations/](../agent-registrations/).
+Use the [`software-development-coordinator` agent](../agents/software-development-coordinator.md) in the main chat. Each app links directly to the shared [agents/](../agents/) and [skills/](../skills/) directories.
 
-Specialist names use `software-development-…` and match the former stage names where applicable. For example, all three app registrations for Product Owner load [software-development-product-owner.md](../agents/software-development-product-owner.md). The registrations give each app the metadata and settings it expects. The shared file holds the role instructions.
+Each role has one Markdown file with its full instructions. Claude Code and OpenCode load that file directly. Codex uses a short TOML file in the same directory to register each specialist and point to the Markdown instructions.
 
 | App | Project agent link | Project skill link |
 |---|---|---|
-| Codex | `.codex/agents` → `agent-registrations/codex` | `.agents/skills` → `skills`. The `.codex/skills` link points to the same place. |
-| Claude Code | `.claude/agents` → `agent-registrations/claude` | `.claude/skills` → `skills` |
-| OpenCode | `.opencode/agents` → `agent-registrations/opencode` | `.opencode/skills` → `skills` |
+| Codex | `.codex/agents` → `agents` | `.agents/skills` → `skills`. The `.codex/skills` link points to the same place. |
+| Claude Code | `.claude/agents` → `agents` | `.claude/skills` → `skills` |
+| OpenCode | `.opencode/agents` → `agents` | `.opencode/skills` → `skills` |
 
 Start the coordinator from the project directory.
 
@@ -20,7 +20,7 @@ Start the coordinator from the project directory.
 - **Claude Code.** Run `claude --agent software-development-coordinator`.
 - **Codex.** Start a normal chat and ask it to follow `agents/software-development-coordinator.md` as the primary agent. The prompts in `commands/` also direct the main chat to that file. Codex uses `.codex/agents` to register the specialists as subagents.
 
-The links work from a checkout that preserves symbolic links. For another project, include the shared instruction files and the registrations for your app. Create the same links in that project.
+The links work from a checkout that preserves symbolic links. For another project, include the shared directories for skills and agents. Create the same links in that project.
 
 Use the coordinator to assign the developer, tester, and reviewers to separate sessions. Codex subagents inherit the parent session's permissions. The role instructions define who may edit the reviewed files. [Codex subagents](https://developers.openai.com/codex/subagents) · [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) · [OpenCode agents](https://opencode.ai/docs/agents/)
 
