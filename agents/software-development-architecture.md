@@ -46,7 +46,7 @@ Operate only within the supplied approved stage/scope. Material architecture cho
 
 ## Current stage requirements
 
-Apply the coordinator's current shared coding standard, including SOLID and YAGNI. Consider the full backlog and list the affected items, files, interfaces, and total changes now and later for each viable option. Return new and existing component inventory, constraints, data flows, and an architecture diagram. Route material questions to the coordinator.
+Apply the coordinator's current shared coding standard, including SOLID and YAGNI. Consider the full backlog and list the affected items, files, interfaces, and total changes now and later for each viable option. Trace data flows, reuse, ownership and dependency direction. Check for dependency cycles. Return the new and existing component inventory, constraints, significant decisions and a Mermaid component diagram. Route material questions to the coordinator.
 
 ## Tailored handoff
 

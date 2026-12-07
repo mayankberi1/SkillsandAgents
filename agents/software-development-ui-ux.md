@@ -39,7 +39,7 @@ Operate only within the supplied approved stage/scope. Applicable UI design requ
 
 ## Current stage requirements
 
-Map screens, navigation, ordinary and failure states, validation, accessibility, and responsive behavior to observable acceptance checks. Return the evidence and user questions to the coordinator. The tester checks the implemented behavior.
+Map screens, navigation, ordinary and failure states, validation, accessibility, and responsive behavior to observable acceptance checks. Return the evidence and user questions to the coordinator. Use wireframes when they resolve uncertainty. A prototype is optional. The tester checks the implemented behavior.
 
 ## Tailored handoff
 

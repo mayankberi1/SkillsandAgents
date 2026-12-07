@@ -24,6 +24,22 @@ The links work from a checkout that preserves symbolic links. For another projec
 
 Use the coordinator to assign the developer, tester, and reviewers to separate sessions. Codex subagents inherit the parent session's permissions. The role instructions define who may edit the reviewed files. [Codex subagents](https://developers.openai.com/codex/subagents) · [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) · [OpenCode agents](https://opencode.ai/docs/agents/)
 
+### Where the agent instructions are
+
+Commit `e8952b0e13f71268f1fd5a6890c0a542b7687971` deleted the original agent files. Its parent, `c5d2de5`, contains the original instructions. The table links each original role to its current instruction file. The current coordinator also includes the workflow and approval rules. The separate simplification reviewer has no original agent file in that revision.
+
+| Original file | Current agent |
+|---|---|
+| `agents/architect.md` | [`software-development-architecture`](../agents/software-development-architecture.md) |
+| `agents/code-reviewer.md` | [`software-development-code-review`](../agents/software-development-code-review.md) |
+| `agents/coordinator.md` | [`software-development-coordinator`](../agents/software-development-coordinator.md) |
+| `agents/developer.md` | [`software-development-coding`](../agents/software-development-coding.md) |
+| `agents/product-owner.md` | [`software-development-product-owner`](../agents/software-development-product-owner.md) |
+| `agents/security-reviewer.md` | [`software-development-security`](../agents/software-development-security.md) |
+| `agents/solution-designer.md` | [`software-development-design`](../agents/software-development-design.md) |
+| `agents/tester.md` | [`software-development-testing`](../agents/software-development-testing.md) |
+| `agents/ui-designer.md` | [`software-development-ui-ux`](../agents/software-development-ui-ux.md) |
+
 ## OpenCode
 
 **Skill Discovery Paths:**

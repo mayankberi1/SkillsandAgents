@@ -42,11 +42,11 @@ Do not invoke other agents or approve a stage. Return disagreements, missing inp
 
 ## Approvals and failure handling
 
-Operate only within the supplied approved stage/scope. Solution design requires approval before implementation. Apply central escalation and bounded-retry rules. Missing essential facts or approvals produce a blocked handoff, never an invented approval.
+Operate only within the supplied approved stage/scope. Get the applicable design approval before iteration planning or coding. Apply central escalation and bounded-retry rules. Missing essential facts or approvals produce a blocked handoff, never an invented approval.
 
 ## Current stage requirements
 
-Apply the coordinator's current shared coding standard to reduce total change across the current work and relevant backlog items. List each affected file, its purpose, new and existing functions, classes, interfaces or types, inputs, outputs, callers, and error paths. Record which existing owner each operation uses, why a proposed new helper is necessary, and how to verify the design. Send material questions to the coordinator.
+Apply the coordinator's current shared coding standard to reduce total change across the current work and relevant backlog items. List each affected file, its purpose, new and existing functions, classes, interfaces or types, inputs, outputs, callers, and error paths. Assess all five SOLID principles where applicable. Use composition, inheritance or a design pattern only when the current design needs it. Diagram significant interactions, data transformations, storage and trust boundaries. Mark uncertain implementation details as open. Record which existing owner each operation uses, why a proposed new helper is necessary, and how to verify the design. Send material questions to the coordinator.
 
 ## Tailored handoff
 

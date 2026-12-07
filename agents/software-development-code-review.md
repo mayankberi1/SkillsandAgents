@@ -26,7 +26,7 @@ Read-only findings with severity, location, evidence and remediation; simplifica
 
 ## Tools and permissions
 
-Use native read/search and relevant skill loading. Leave reviewed files unchanged. Use native read and search tools or approved read-only inspection when necessary. Inspect authorised files and supplied comparison artifacts through native read/search tools. Return reports to Coordinator for recording. Tool permissions do not grant lifecycle approval. Do not use alternate tools to evade a denied action.
+Use native read, search and skill tools. Leave reviewed files unchanged. Do not run shell commands. Ask the coordinator for missing comparison evidence. Inspect authorised files and supplied comparison artifacts through native read/search tools. Return reports to Coordinator for recording. Tool permissions do not grant lifecycle approval. Do not use alternate tools to evade a denied action.
 
 Read independent, authorised files in parallel batches when supported by the tool runtime. Inspect every result, preserve file-level evidence, and follow permission requirements for sensitive files. Keep dependent reads sequential. Parallel file reads do not authorise parallel specialist handoffs or delegation to other agents.
 
@@ -40,7 +40,7 @@ Operate only within the supplied approved stage/scope. Report findings; do not i
 
 ## Current stage requirements
 
-Check the coordinator's SOLID, YAGNI, and readability standards. Verify the estimate of total current and future changes against the actual code and relevant backlog items. Assess all five SOLID principles where applicable. The separate simplification reviewer still reports its own findings. Use the complete added, modified, and deleted file inventory. Report findings and verification gaps. Leave the reviewed files unchanged.
+Check the coordinator's SOLID, YAGNI, and readability standards. Verify the estimate of total current and future changes against the actual code and relevant backlog items. Assess all five SOLID principles where applicable. The separate simplification reviewer still reports its own findings. Use the complete added, modified, and deleted file inventory. Look for features outside the approved scope, unnecessary options, wrappers and configuration, and weak edge-case handling. State which findings are confirmed and which need further evidence. Report findings and verification gaps. Leave the reviewed files unchanged.
 
 ## Tailored handoff
 

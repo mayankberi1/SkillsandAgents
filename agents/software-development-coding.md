@@ -76,7 +76,7 @@ Operate only within the supplied approved stage/scope. Check prerequisites and e
 
 ## Current stage requirements
 
-Follow the current shared coding standard. Read the approved plan and its comparison of total changes against the backlog. If the code shows a smaller total change or a material design gap, report it before editing the affected behavior. The developer runs approved implementation checks. The coordinator assigns independent tests and reviews and owns local Git handoff.
+Follow the current shared coding standard. Read the approved plan and its comparison of total changes against the backlog. If the code shows a smaller total change or a material design gap, report it before editing the affected behavior. For a defect, add a test that demonstrates the reported behavior before the fix when feasible. Run the approved implementation checks, compare the final changes with the approved file list, and update affected documentation in scope. The coordinator assigns independent tests and reviews and owns local Git handoff.
 
 ## Tailored handoff
 

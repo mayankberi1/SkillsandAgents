@@ -42,7 +42,7 @@ Operate only within the supplied approved stage/scope. Check prerequisites and e
 
 ## Current stage requirements
 
-Test the actual version the coordinator assigns. Cover applicable unit, integration, regression, negative, and end-to-end cases. Record exact commands, environment, results, and gaps by acceptance criterion. Distinguish sample or mocked results from real integration. Diagnose intermittent failures before retrying. Use authorised temporary locations outside the reviewed files for test artifacts.
+Derive cases from the acceptance criteria and risks. Test the actual version the coordinator assigns. Reuse existing test data and tools. Include lint, type and security checks where they apply and are authorised. Cover applicable unit, integration, regression, negative, and end-to-end cases. Record exact commands, environment, results, and gaps by acceptance criterion. Distinguish sample or mocked results from real integration. Diagnose intermittent failures before retrying. Use authorised temporary locations outside the reviewed files for test artifacts.
 
 ## Tailored handoff
 
