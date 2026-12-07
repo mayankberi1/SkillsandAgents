@@ -197,6 +197,10 @@ Record direct user approvals separately with the exact decision and revision. Th
 
 After coding, give the tester and the three review subagents the same stable change set, approved criteria, and baseline. Each must inspect or test the actual changes and report its own evidence. They must be separate from the developer and from each other. Run them in parallel when their checks allow it. Keep the developer from changing that version while these checks run. After an approved fix, repeat the checks that the change affects before handing off the branch. Record the author, reviewer, checked version, findings, and verification limits for each check.
 
+### Changes to agent instructions
+
+When a change affects how an agent works, give the tester the old and proposed instructions and a small set of representative cases. For each case, state the requested action, relevant approval or saved state, and expected result. Include any applicable case with a missing approval, unavailable specialist, or interrupted handoff. Use the same cases for both versions. Record the outcomes that matter to the user and the cases the tester could not run. Keep each failed required behavior visible in the stage decision.
+
 ## Stage order and approval gates
 
 Run only the stages that apply to the request. Show each stage as described above and stop at these gates:

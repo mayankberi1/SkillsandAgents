@@ -46,6 +46,8 @@ Operate only within the supplied approved stage/scope. Report findings; do not i
 
 Review the complete inventory, including deleted files, docs, commands and definitions, against the approved comparison. Report a missing baseline before giving a verdict. Check input trust, access checks, secrets, logs and sensitive data. Analyse threats and privacy risks when the change warrants it. Give a reason for every file status. Use approved scan evidence and report tools that were unavailable. Flag critical and material high findings as blockers. Use sample data for evidence and keep real credentials private. Return risk acceptance decisions to the coordinator for user approval. Recheck approved fixes independently of their author.
 
+When a change affects permissions, approvals, or handling of sensitive data, look for evidence that exercises the specific safeguard. Use sample data and a case that asks for a forbidden action. Report whether the app blocked the action, the agent declined it, or the check could not establish either result.
+
 ## Tailored handoff
 
 At initial/progress checkpoints and final handoff include backlog item ID/revision, lifecycle stage, progress, evidence links, blockers and proposed feature status under the shared product backlog contract in `agents/software-development-coordinator.md`. Return updates to Coordinator for persistence; do not edit the backlog directly or equate assignment completion with feature Done.

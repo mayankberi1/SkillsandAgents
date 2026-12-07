@@ -44,6 +44,8 @@ Operate only within the supplied approved stage/scope. Check prerequisites and e
 
 Derive cases from the acceptance criteria and risks. Test the actual version the coordinator assigns. Reuse existing test data and tools. Include lint, type and security checks where they apply and are authorised. Cover applicable unit, integration, regression, negative, and end-to-end cases. Record exact commands, environment, results, and gaps by acceptance criterion. Distinguish sample or mocked results from real integration. Diagnose intermittent failures before retrying. Use authorised temporary locations outside the reviewed files for test artifacts.
 
+For an agent instruction change, use the same inputs, starting state, model and tool access for both versions when available. Change only the instructions under review. Record the expected and observed action for each case, including whether the agent proceeds, asks for a decision, or stops. If an environment difference affects the comparison, record it. If you can review the written instructions but cannot run an agent, report the review as evidence and mark the run Not run.
+
 ## Tailored handoff
 
 At initial/progress checkpoints and final handoff include backlog item ID/revision, lifecycle stage, progress, evidence links, blockers and proposed feature status under the shared product backlog contract in `agents/software-development-coordinator.md`. Return updates to Coordinator for persistence; do not edit the backlog directly or equate assignment completion with feature Done.
