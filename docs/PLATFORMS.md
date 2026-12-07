@@ -2,6 +2,20 @@
 
 This document details how each supported AI coding agent platform loads and uses skills from this collection.
 
+## Engineering subagents
+
+Install the coordinator skill and use it in the main chat. Each engineering role reads one instruction file in [agents/](../agents/). The project definitions register the roles with each app.
+
+| App | Project definitions |
+|---|---|
+| Codex | `.codex/agents/` |
+| Claude Code | `.claude/agents/` |
+| OpenCode | `.opencode/agents/` |
+
+To use the roles in another project, copy the definitions for that app and the `agents/engineering-*.md` files to the same paths in that project. When using OpenCode, you can also copy the [primary coordinator](../agents/coordinator.md) to `.opencode/agents/coordinator.md` and select it.
+
+Use the coordinator to assign the developer, tester, and reviewers to separate sessions. Codex subagents inherit the parent session's permissions. The role instructions define who may edit the reviewed files. [Codex subagents](https://developers.openai.com/codex/subagents) · [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) · [OpenCode agents](https://opencode.ai/docs/agents/)
+
 ## OpenCode
 
 **Skill Discovery Paths:**

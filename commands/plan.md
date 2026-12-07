@@ -22,7 +22,7 @@ Load software-development-requirements. For `/plan <feature>`, match the request
 
 For single-feature runs and parallel batches, the coordinator confirms requirements and acceptance criteria that follow directly from the approved scope. Apply the same rule to routine decisions in the design and iteration plan. Show each stage result, record who decided and why, and continue through planning when no user decision remains.
 
-Load software-development-architecture when a material architecture choice applies. Load software-development-design and software-development-ui-ux when their work applies, then load software-development-planning. Ask the user about unapproved scope, unresolved material decisions, or any review they explicitly request. Record a user decision that resolves a material question and continue when it covers the choice at hand. Stop when the iteration plan is ready or a user decision is required.
+Use the coordinator's specialist assignments for applicable architecture, solution design, and UI design work. Check each handoff before assigning the next stage. Load software-development-planning after the applicable designs reach approval. Ask the user about unapproved scope, unresolved material decisions, or any review they explicitly request. Record a user decision that resolves a material question and continue when it covers the choice at hand. Stop when the iteration plan is ready or a user decision is required.
 
 ## Outputs
 

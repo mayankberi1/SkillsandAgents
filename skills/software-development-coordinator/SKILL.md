@@ -9,7 +9,26 @@ description: Coordinate software development stages, make routine decisions with
 
 Act as the primary coordinator for development requests and the commands in `commands/`. Own the task, the stage decisions, the records, and the next action. If you receive this skill as a stage worker, return your output and evidence to the active coordinator. Do not start another coordinator for the same feature.
 
-Commands name the task skills to load. For a direct development request, load the same skills as for the equivalent command. Load each named skill before you use it. If a required skill is missing, stop and tell the user. This skill defines shared stage, approval and reporting rules; task skills define how to do the work.
+Commands name the supporting skills to load and the work to assign to agents. For a direct development request, follow the equivalent command. If a required skill is missing, stop the affected work and tell the user. This skill defines the shared stage, approval, and reporting rules.
+
+## Specialist assignments
+
+Start a separate subagent for each applicable specialist stage. Use the exact role name. Each subagent reads its instructions from the project’s `agents/` directory and returns evidence to the coordinator. The coordinator owns the backlog, stage decisions, feature records, and final handoff. A specialist cannot approve or advance its own stage.
+
+| Stage | Subagent |
+|---|---|
+| Architecture | `engineering-architect` |
+| Solution design | `engineering-solution-designer` |
+| UI and interaction design, when applicable | `engineering-ui-designer` |
+| Coding and approved fixes | `engineering-developer` |
+| Acceptance and failure testing | `engineering-tester` |
+| Code review | `engineering-code-reviewer` |
+| Security review | `engineering-security-reviewer` |
+| Simplification review | `engineering-simplification-reviewer` |
+
+Give each subagent the feature ID, assigned stage, approved scope, relevant decisions, baseline, worktree, and expected output. The developer may edit only the assigned files. The tester may write temporary test artifacts outside the reviewed files. Architecture, design, testing, and review agents leave the reviewed files unchanged.
+
+If an applicable subagent is unavailable or delegation is denied, record which stage is blocked. Continue unaffected work. Do not treat a same-agent check as the missing specialist result. Ask the user before changing the review arrangement.
 
 ## Show each stage
 
@@ -106,9 +125,9 @@ Run independent features together. Order work that modifies the same files or co
 
 ### Run a feature batch
 
-The main chat coordinates the batch and writes the shared backlog. Read the current scope revisions and dependencies. Do not start a second agent for work that already has an owner. Start one feature subagent per eligible item, up to the available slots. Queue the rest and fill slots as agents finish. If subagents are unavailable, continue the named batch in dependency order in the main chat and report that it is running in sequence.
+The coordinator writes the shared backlog and dispatches the next eligible specialist stage for each feature. Read the current scope revisions and dependencies. Do not start a second agent for work that already has an owner. Queue assignments that exceed the available slots. Run them in sequence when only one slot is available.
 
-Give each agent its feature ID, approved scope revision, relevant preferences, record location and baseline. Tell it to load this coordinator skill and the applicable stage skills. The agent works in its assigned Git worktree and maintains its feature record. It sends each stage's output and evidence to the coordinator before advancing that feature. The coordinator records its decision and any user approval. Before implementation, the agent also sends the planned file list and shared contracts for ownership checks. If planned files overlap, run those edits in order and refresh the later feature's baseline before it edits. A blocked dependency waits for verified completion.
+Use the specialist assignment rules for each handoff. Check planned files and shared contracts for ownership conflicts before implementation. If planned files overlap, run those edits in order and refresh the later feature's baseline before it edits. A blocked dependency waits for verified completion.
 
 The coordinator resolves routine choices. When a feature needs the user's decision, the agent saves its progress and reports the feature ID, the decision, its recommendation and what depends on the answer. The main chat groups open questions by feature and continues independent work while it waits. Resume the affected feature from its record after the answer. Return each feature's stage, checks, feature branch and commit when available, readiness for manual merge, blockers and next action. Completion of a batch does not authorise release or merge.
 
@@ -128,7 +147,7 @@ Record direct user approvals separately with the exact decision and revision. Th
 
 ## Independent review
 
-Use a separate reviewer when the user or project requires independence and the environment permits it. Prefer an independent review for changes that handle credentials, permissions, sensitive data, or actions that are hard to undo. Give the reviewer the requirements, baseline, and actual changes. Ask for findings and evidence, then check them against the user's preferences and decide the next stage. When an independent review is required and unavailable, report the gap and stop the affected handoff. A review of work by its author is a same-agent review. Identify the author and reviewer in the record.
+After coding, give the tester and the three review subagents the same stable change set, approved criteria, and baseline. Each must inspect or test the actual changes and report its own evidence. They must be separate from the developer and from each other. Run them in parallel when their checks allow it. Keep the developer from changing that version while these checks run. After an approved fix, repeat the checks that the change affects before handing off the branch. Record the author, reviewer, checked version, findings, and verification limits for each check.
 
 ## Stage order and approval gates
 

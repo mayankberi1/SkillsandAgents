@@ -16,7 +16,7 @@ Identified actual change set, approved criteria/design and complete new/modified
 
 ## Behaviour
 
-Load software-development-testing, software-development-code-review, software-development-code-simplification and software-development-security. Start all four checks after coding without waiting for approval. Run checks in parallel when they can use the same stable change set without interfering. The coordinator decides routine choices. Use a separate assistant for review when allowed, and report who performed each check. Reconcile each changed file and finding. The coordinator records its acceptance decision after checking the review evidence. Get user approval for edits proposed by reviews, then repeat affected checks.
+Use the coordinator's specialist assignments to start the tester, code reviewer, simplification reviewer, and security reviewer on the same stable change set. Start the checks after coding without waiting for a new stage approval. Run the checks in parallel when they can use the same stable change set without interfering. The coordinator reconciles the evidence and reports who performed each check. Get user approval for edits proposed by reviews, then repeat affected checks.
 
 ## Outputs
 

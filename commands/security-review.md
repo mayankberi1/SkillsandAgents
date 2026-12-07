@@ -16,7 +16,7 @@ Identified scope/baseline and complete affected-file inventory.
 
 ## Behaviour
 
-Load software-development-security. Check every file in the approved scope, use approved scans when available, and record verdicts, severity, evidence and tool limits. Do not describe this check as independent.
+Assign the actual changes to `engineering-security-reviewer` using the coordinator's specialist rules. The reviewer checks every file in the approved scope, uses approved scans when available, and returns verdicts, severity, evidence, and tool limits. Record who reviewed the changes and whether they authored any of the work.
 
 ## Outputs
 
