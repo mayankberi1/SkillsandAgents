@@ -1,1 +1,0 @@
-../../agents/coordinator.md

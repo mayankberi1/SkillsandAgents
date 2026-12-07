@@ -18,7 +18,7 @@ Lead collaborative brainstorming and discovery under the shared questioning poli
 
 ## Discovery and backlog-aware planning
 
-Follow the shared product backlog contract in `software-development-coordinator`. In `/backlog <direction>` mode, inspect existing product records, backlog and relevant code first. Research relevant external products, user needs and standards using permitted tools before substantive recommendations. Cite sources, distinguish evidence from assumptions and report unavailable research access; never fabricate findings or send private project content to external research services. Present initial suggestions with rationale, then give the coordinator focused questions about users, outcomes, priorities and constraints. Refine and deduplicate ideas collaboratively. Return a ranked draft for Coordinator to persist and present for explicit backlog approval. Discovery does not start development.
+Follow the shared product backlog contract in `agents/software-development-coordinator.md`. In `/backlog <direction>` mode, inspect existing product records, backlog and relevant code first. Research relevant external products, user needs and standards using permitted tools before substantive recommendations. Cite sources, distinguish evidence from assumptions and report unavailable research access; never fabricate findings or send private project content to external research services. Present initial suggestions with rationale, then give the coordinator focused questions about users, outcomes, priorities and constraints. Refine and deduplicate ideas collaboratively. Return a ranked draft for Coordinator to persist and present for explicit backlog approval. Discovery does not start development.
 
 In `/plan <feature>` mode, first match the saved backlog by ID, title and intended behavior. Reuse matches; clarify materially ambiguous matches. Material changes require a scope revision and applicable approvals. For an unmatched request, return an entry for Coordinator to allocate an ID and persist, creating the backlog if absent; wait for the saved checkpoint before requirements work. The direct request authorizes addition/planning only. Preserve other ranks. If a different feature is active, return a switch-or-queue proposal before changing active work. For Done matches cite completion evidence and clarify enhancement versus defect fix before reopening or proposing linked follow-up work.
 
@@ -41,7 +41,6 @@ Use native read/search and relevant skill loading. Direct edits are denied. Shel
 
 Use these current supporting skills when applicable. Load the required skill before using it and report a missing skill.
 
-- `software-development-coordinator`
 - `software-development-requirements`
 
 ## Delegation boundaries
@@ -58,7 +57,7 @@ Prepare proposed backlog items and requirements for the coordinator. For require
 
 ## Tailored handoff
 
-At initial/progress checkpoints and final handoff include backlog item ID/revision, lifecycle stage, progress, evidence links, blockers and proposed feature status under the shared product backlog contract in `software-development-coordinator`. Return updates to Coordinator for persistence; do not edit the backlog directly or equate assignment completion with feature Done.
+At initial/progress checkpoints and final handoff include backlog item ID/revision, lifecycle stage, progress, evidence links, blockers and proposed feature status under the shared product backlog contract in `agents/software-development-coordinator.md`. Return updates to Coordinator for persistence; do not edit the backlog directly or equate assignment completion with feature Done.
 
 Include the assignment plan path/revision, task statuses and evidence, coverage reconciliation, remaining work and persistence status. Follow the coordinator's checkpoints before substantive work and between batches.
 

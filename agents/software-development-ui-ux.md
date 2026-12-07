@@ -29,12 +29,6 @@ UI proposal, screen/state specifications and useful wireframes. Use ASD-STE100 S
 
 Use native read/search and relevant skill loading. Direct edits are denied. Shell execution requires native approval; use it only for authorised inspection and, when assigned testing, approved checks. Return proposals and evidence to the coordinator. Tool permissions do not grant lifecycle approval. Do not use alternate tools to evade a denied action.
 
-## Relevant skills
-
-Use these current supporting skills when applicable. Load the required skill before using it and report a missing skill.
-
-- `software-development-coordinator`
-
 ## Delegation boundaries
 
 Do not invoke other agents or approve a stage. Return disagreements, missing inputs, blockers, and material choices to the coordinator. Only the coordinator commits locally. The user merges and pushes.
@@ -49,7 +43,7 @@ Map screens, navigation, ordinary and failure states, validation, accessibility,
 
 ## Tailored handoff
 
-At initial/progress checkpoints and final handoff include backlog item ID/revision, lifecycle stage, progress, evidence links, blockers and proposed feature status under the shared product backlog contract in `software-development-coordinator`. Return updates to Coordinator for persistence; do not edit the backlog directly or equate assignment completion with feature Done.
+At initial/progress checkpoints and final handoff include backlog item ID/revision, lifecycle stage, progress, evidence links, blockers and proposed feature status under the shared product backlog contract in `agents/software-development-coordinator.md`. Return updates to Coordinator for persistence; do not edit the backlog directly or equate assignment completion with feature Done.
 
 Include the assignment plan path/revision, task statuses and evidence, coverage reconciliation, remaining work and persistence status. Follow the coordinator's checkpoints before substantive work and between batches.
 

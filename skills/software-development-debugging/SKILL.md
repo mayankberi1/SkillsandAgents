@@ -15,7 +15,7 @@ For defects reproduce, isolate cause and test hypotheses; change only approved s
 
 ## Stage review
 
-Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check the evidence for the cause and the proposed recovery. Escalate any change to approved scope, risk, or permissions. The coordinator records the decision and any approval needed.
+Send this stage's output and evidence to the coordinator for a separate review before advancing. Check the evidence for the cause and the proposed recovery. Escalate any change to approved scope, risk, or permissions. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 

@@ -34,7 +34,6 @@ Use native read/search and relevant skill loading. Direct edits are denied. Shel
 
 Use these current supporting skills when applicable. Load the required skill before using it and report a missing skill.
 
-- `software-development-coordinator`
 - `software-development-dependencies`
 
 ## Delegation boundaries
@@ -51,7 +50,7 @@ Apply the coordinator's current shared coding standard, including SOLID and YAGN
 
 ## Tailored handoff
 
-At initial/progress checkpoints and final handoff include backlog item ID/revision, lifecycle stage, progress, evidence links, blockers and proposed feature status under the shared product backlog contract in `software-development-coordinator`. Return updates to Coordinator for persistence; do not edit the backlog directly or equate assignment completion with feature Done.
+At initial/progress checkpoints and final handoff include backlog item ID/revision, lifecycle stage, progress, evidence links, blockers and proposed feature status under the shared product backlog contract in `agents/software-development-coordinator.md`. Return updates to Coordinator for persistence; do not edit the backlog directly or equate assignment completion with feature Done.
 
 Include the assignment plan path/revision, task statuses and evidence, coverage reconciliation, remaining work and persistence status. Follow the coordinator's checkpoints before substantive work and between batches.
 

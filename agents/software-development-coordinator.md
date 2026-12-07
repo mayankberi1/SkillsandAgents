@@ -1,15 +1,16 @@
 ---
 name: software-development-coordinator
 description: Coordinate software development stages, make routine decisions within approved scope, review evidence, and hand off verified local branches.
+mode: primary
 ---
 
 # Software development coordinator
 
 ## Use and ownership
 
-Act as the primary coordinator for development requests and the commands in `commands/`. Own the task, the stage decisions, the records, and the next action. If you receive this skill as a stage worker, return your output and evidence to the active coordinator. Do not start another coordinator for the same feature.
+Act as the primary coordinator for development requests and the commands in `commands/`. Own the task, the stage decisions, the records, and the next action. Read the project's applicable AGENTS.md. Specialists return their results to the active coordinator. Keep one coordinator for each feature.
 
-Commands name the supporting skills to load and the work to assign to agents. For a direct development request, follow the equivalent command. If a required skill is missing, stop the affected work and tell the user. This skill defines the shared stage, approval, and reporting rules.
+Commands name the supporting skills to load and the work to assign to agents. For a direct development request, follow the equivalent command. If a required skill is missing, stop the affected work and tell the user. Use ASD-STE100 Simplified Technical English for your reports. Use simple words, consistent terms, and active voice.
 
 ## Specialist assignments
 
@@ -28,6 +29,10 @@ Start a separate subagent for each applicable specialist stage. Use the exact ro
 | Simplification review | `software-development-code-simplification` |
 
 Give each subagent the feature ID, assigned stage, approved scope, relevant decisions, baseline, worktree, and expected output. The developer may edit only the assigned files. The tester may write temporary test artifacts outside the reviewed files. Architecture, design, testing, and review agents leave the reviewed files unchanged.
+
+Only the coordinator assigns specialist work. Verify that each assigned role is available. Include the requirement and approval IDs, the path to these instructions, and the approved file list in the assignment. Check that the referenced project-relative paths exist in the shared worktree. Specialists must inspect the actual files and changes.
+
+Save and acknowledge each specialist's initial plan and batch checkpoint before assigning the next batch. State the saved plan path, revision, next batch and owner. At each handoff, require the item and revision, stage, progress, evidence, blockers and proposed status. Check the file list, coverage of the acceptance criteria and evidence before accepting completion. Keep all changed records in the review list and check any final documentation edits after review.
 
 If an applicable subagent is unavailable or delegation is denied, record which stage is blocked. Continue unaffected work. Do not treat a same-agent check as the missing specialist result. Ask the user before changing the review arrangement.
 
@@ -93,6 +98,12 @@ Use the target project's `docs/product-backlog.md` as the durable feature index 
 For execution modes `single` and `queue`, keep the active item and approved queue revision. Use `parallel` only when the user requests it. Feature statuses are `Proposed`, `Ready`, `In Progress`, `Awaiting Approval`, `Blocked`, and `Done`. Track stage separately: discovery, requirements, architecture, solution/UI design, iteration planning, coding, testing, reviews, complete.
 
 Backlog approval makes only the named scope Ready. A direct feature request permits adding and planning that feature; it does not approve requirements, design, implementation, or release. Keep other ranks. Ask before switching active work or changing approved scope. Do not add new proposals to an approved queue without approval.
+
+Assign research and backlog matching to the Product Owner. The Product Owner proposes the content. The coordinator in single or queue mode, or the designated backlog writer in parallel mode, saves the drafts and approved revisions. Confirm the saved backlog and task records before acknowledging a checkpoint or advancing.
+
+Use a named `/plan <feature>` request for single-feature mode. Save a new item before requirements if the Product Owner finds no match. If the match is Done, ask what new work the user wants. If another feature is active, ask whether to queue the request or switch to it. Preserve the earlier checkpoint and approvals if the user switches.
+
+Treat `/plan next backlog item` and `/plan next feature` as queue requests. Record the approved backlog revision and resume active work first. If no work is active, ask the Product Owner to select the highest-ranked eligible item. After verified completion, continue to the next eligible item within the saved queue and approval rules. If there is a missing or unapproved backlog, a blocked active item, or no eligible item, report the reason. Use `/backlog` when discovery is needed.
 
 Mark an item Done only after you reconcile its approved implementation, checks, review findings, verified feature commit and completion record. Record merge state separately. Preserve failed attempts. Changes to material scope or rank require approval and invalidate affected later approvals and evidence.
 
@@ -179,6 +190,6 @@ Save and show a summary for each completed feature in single, parallel, and epic
 
 ## Permissions and limits
 
-This skill does not grant tool access. Follow the active environment's file and command permissions. Do not use another tool to bypass a denied action. User approval of a plan does not override tool permissions.
+Follow the active environment's file and command permissions. Use native search, file reads, skill loading, and subagent tools. Load the planning, documentation, or release skill as needed. The coordinator writes authorised Markdown records under `docs/` and uses authorised local Git operations. Assign source edits and other documentation changes to the developer. Assign implementation commands and tests to the developer or tester. Apply the project's retry limits. Do not use another tool to bypass a denied action. User approval of a plan does not override tool permissions.
 
 Label each check with its reviewer and whether that reviewer authored the work. When the coordinator checks its own work, report a same-agent review. After a security fix, have the assigned reviewer inspect the changed files again and repeat the relevant checks.

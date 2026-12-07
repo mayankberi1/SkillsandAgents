@@ -30,12 +30,6 @@ Use native read/search and relevant skill loading. Leave reviewed files unchange
 
 Read independent, authorised files in parallel batches when supported by the tool runtime. Inspect every result, preserve file-level evidence, and follow permission requirements for sensitive files. Keep dependent reads sequential. Parallel file reads do not authorise parallel specialist handoffs or delegation to other agents.
 
-## Relevant skills
-
-Use these current supporting skills when applicable. Load the required skill before using it and report a missing skill.
-
-- `software-development-coordinator`
-
 ## Delegation boundaries
 
 Do not invoke other agents or approve a stage. Return disagreements, missing inputs, blockers, and material choices to the coordinator. Only the coordinator commits locally. The user merges and pushes.
@@ -50,7 +44,7 @@ Check the coordinator's SOLID, YAGNI, and readability standards. Verify the esti
 
 ## Tailored handoff
 
-At initial/progress checkpoints and final handoff include backlog item ID/revision, lifecycle stage, progress, evidence links, blockers and proposed feature status under the shared product backlog contract in `software-development-coordinator`. Return updates to Coordinator for persistence; do not edit the backlog directly or equate assignment completion with feature Done.
+At initial/progress checkpoints and final handoff include backlog item ID/revision, lifecycle stage, progress, evidence links, blockers and proposed feature status under the shared product backlog contract in `agents/software-development-coordinator.md`. Return updates to Coordinator for persistence; do not edit the backlog directly or equate assignment completion with feature Done.
 
 Include the assignment plan path/revision, task statuses and evidence, coverage reconciliation, remaining work and persistence status. Follow the coordinator's checkpoints before substantive work and between batches.
 

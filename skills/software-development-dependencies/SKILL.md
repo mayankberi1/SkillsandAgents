@@ -15,7 +15,7 @@ Compare reuse, standard library, third-party and internal solutions fairly. Asse
 
 ## Stage review
 
-Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check existing code, standard options, and dependency costs against the evidence. Ask the user to approve a new dependency. The coordinator records the decision and any approval needed.
+Send this stage's output and evidence to the coordinator for a separate review before advancing. Check existing code, standard options, and dependency costs against the evidence. Ask the user to approve a new dependency. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 

@@ -15,11 +15,11 @@ Read applicable central AGENTS.md; this capability grants no additional authoris
 
 Before planning, ask about unresolved delivery choices and offer options with a recommendation. Inspect the approved file baseline and changed-file inventory. Partition work into independently verifiable increments. For each, record goal, requirement IDs, files, dependencies, coding approach, plan, acceptance/tests, reviews, docs and approvals. State stage, risks and next action. Identify explicit batch boundaries and invalidate affected approvals when revised.
 
-Link feature iterations to backlog item ID and scope revision. Follow the shared product backlog contract in software-development-coordinator. Present the complete coding plan, affected files, steps, checks and risks before coding starts. Show stage, progress, evidence and proposed status at checkpoints. Apply the approval rules in the shared workflow before the next stage. Iteration completion alone does not mean feature Done.
+Link feature iterations to backlog item ID and scope revision. Follow the shared product backlog contract in `agents/software-development-coordinator.md`. Present the complete coding plan, affected files, steps, checks and risks before coding starts. Show stage, progress, evidence and proposed status at checkpoints. Apply the approval rules in the shared workflow before the next stage. Iteration completion alone does not mean feature Done.
 
 ## Stage review
 
-Send this stage's output and evidence to `software-development-coordinator` for a separate review before advancing. Check the file list, dependencies, sequence, tests, and approval requirements against the approved design. The coordinator records the decision and any approval needed.
+Send this stage's output and evidence to the coordinator for a separate review before advancing. Check the file list, dependencies, sequence, tests, and approval requirements against the approved design. The coordinator records the decision and any approval needed.
 
 ## Outputs and boundaries
 

@@ -1,6 +1,6 @@
 # Skills & Agents Collection
 
-The collection has **14 curated AI agent skills** (excluding the `software-development-*` workflow skills) that follow the [Agent Skills open standard](https://github.com/anthropics/agent-skills). It also has **19 LangChain-compatible Python tools** for integration with major AI coding agents.
+The collection has **13 curated AI agent skills** (excluding the `software-development-*` workflow skills) that follow the [Agent Skills open standard](https://github.com/anthropics/agent-skills). It also has **19 LangChain-compatible Python tools** for integration with major AI coding agents.
 
 ## Contents
 
@@ -20,9 +20,8 @@ Each subdirectory follows the Agent Skills open standard: a top-level `SKILL.md`
 | 9 | `skill-settings-provider` | Shared non-secret settings for skills |
 | 10 | `user-profile` | Save, read, and update user profile details |
 | 11 | `xlsx` | Microsoft Excel (.xlsx) spreadsheet handling |
-| 12 | `software-development-coordinator` | Manage development stages, routine decisions, reviews, and local branch handoff |
-| 13 | `google-tasks` | Find Google task lists and read open or completed tasks, due dates, and notes |
-| 14 | `calendar` | Read Google Calendar events and busy times for a date range |
+| 12 | `google-tasks` | Find Google task lists and read open or completed tasks, due dates, and notes |
+| 13 | `calendar` | Read Google Calendar events and busy times for a date range |
 
 > **Note:** Most skills in this collection originate from [Anthropic's official skills repository](https://github.com/anthropics/agent-skills). They are licensed under Apache-2.0, which is MIT-compatible for redistribution with attribution.
 
@@ -63,7 +62,7 @@ Platform-specific installer scripts for deploying skills to various agent runtim
 
 ## Backlog-driven development
 
-Use [software-development-coordinator](skills/software-development-coordinator/SKILL.md) in the main development chat. The coordinator owns the stages, routine decisions, and completion summary. Separate subagents handle backlog discovery and requirements, architecture, solution design, UI design, coding, testing, code review, security review, and simplification review. They return their evidence to the coordinator before the feature advances. Existing skill installers do not register command prompts. Add them to your app if you want to use them as commands.
+Start the main development chat with the [software-development-coordinator](agents/software-development-coordinator.md) agent. The coordinator owns the stages, routine decisions, and completion summary. Separate subagents handle backlog discovery and requirements, architecture, solution design, UI design, coding, testing, code review, security review, and simplification review. They return their evidence to the coordinator before the feature advances. Existing skill installers do not register command prompts. Add them to your app if you want to use them as commands.
 
 - `/backlog <direction>`: the coordinator assigns the Product Owner to inspect evidence and prepare a ranked backlog. Approve the exact scope and rank before requirements work.
 - `/plan <feature or backlog ID>`: the coordinator assigns the Product Owner to match the feature and shape requirements, then assigns the applicable design work and prepares an iteration plan.
@@ -75,7 +74,7 @@ The target project's `docs/product-backlog.md` stores feature IDs, rank, scope, 
 
 The coordinator applies your recorded preferences to routine choices. It asks you to approve material choices and records those approvals separately. Tool permissions remain with your app.
 
-Select `$software-development-coordinator` in the main chat. The project links Codex, Claude Code, and OpenCode to the shared skills and their own agent registrations. Each role uses one instruction file in [agents/](agents/). See the [platform setup guide](docs/PLATFORMS.md#engineering-subagents) for the link paths.
+Use the start method for your app in the platform setup guide. The project links Codex, Claude Code, and OpenCode to the shared skills and their own agent registrations. Each role uses one instruction file in [agents/](agents/). See the [platform setup guide](docs/PLATFORMS.md#engineering-subagents) for the link paths.
 
 To start several features together:
 
