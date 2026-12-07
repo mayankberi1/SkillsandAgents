@@ -63,10 +63,10 @@ Platform-specific installer scripts for deploying skills to various agent runtim
 
 ## Backlog-driven development
 
-Use [software-development-coordinator](skills/software-development-coordinator/SKILL.md) in the main development chat. The coordinator owns the stages, routine decisions, and completion summary. Separate subagents handle architecture, solution design, UI design, coding, testing, code review, security review, and simplification review. They return their evidence to the coordinator before the feature advances. Existing skill installers do not register command prompts. Add them to your app if you want to use them as commands.
+Use [software-development-coordinator](skills/software-development-coordinator/SKILL.md) in the main development chat. The coordinator owns the stages, routine decisions, and completion summary. Separate subagents handle backlog discovery and requirements, architecture, solution design, UI design, coding, testing, code review, security review, and simplification review. They return their evidence to the coordinator before the feature advances. Existing skill installers do not register command prompts. Add them to your app if you want to use them as commands.
 
-- `/backlog <direction>`: use the coordinator and requirements skill to inspect evidence and prepare a ranked backlog. Approve the exact scope and rank before requirements work.
-- `/plan <feature or backlog ID>`: use the coordinator and requirements skill to match or save the feature, then prepare requirements, applicable designs, and an iteration plan.
+- `/backlog <direction>`: the coordinator assigns the Product Owner to inspect evidence and prepare a ranked backlog. Approve the exact scope and rank before requirements work.
+- `/plan <feature or backlog ID>`: the coordinator assigns the Product Owner to match the feature and shape requirements, then assigns the applicable design work and prepares an iteration plan.
 - `/plan next backlog item` or `/plan next feature`: select work from the approved queue using the saved execution mode.
 - `/implement <feature or iteration ID>`: implement the approved work in its own branch and worktree. Run tests and reviews, then commit locally and report the branch for you to merge into local `main`. You handle any push. The same steps apply to each feature in a batch or epic.
 - `/review <iteration ID>`: the coordinator assigns four separate agents to test and review the same version of the changes. Checks start automatically after coding and run in parallel when possible.

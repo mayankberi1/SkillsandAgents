@@ -17,6 +17,7 @@ Start a separate subagent for each applicable specialist stage. Use the exact ro
 
 | Stage | Subagent |
 |---|---|
+| Backlog discovery and requirements | `engineering-product-owner` |
 | Architecture | `engineering-architect` |
 | Solution design | `engineering-solution-designer` |
 | UI and interaction design, when applicable | `engineering-ui-designer` |
@@ -155,8 +156,8 @@ After coding, give the tester and the three review subagents the same stable cha
 
 Run only the stages that apply to the request. Show each stage as described above and stop at these gates:
 
-1. **Discovery and backlog:** ask about goals and priorities, brainstorm options as useful, then present a ranked draft and exact revision. Check evidence and overlap. Wait for the user's scope and rank approval before treating an item as Ready.
-2. **Requirements:** present scope, exclusions and observable acceptance criteria. Confirm requirements and criteria that follow directly from the approved backlog scope. Ask the user to decide any new or materially ambiguous requirement.
+1. **Discovery and backlog:** ask about goals and priorities and assign research and backlog proposals to the Product Owner. Check evidence and overlap, save the ranked draft, and present the exact revision. Wait for the user's scope and rank approval before treating an item as Ready.
+2. **Requirements:** assign scope, exclusions, and observable acceptance criteria to the Product Owner. Review them against the approved backlog scope. Ask the user to decide any new or materially ambiguous requirement.
 3. **Architecture:** ask about material technical choices. Compare credible options and present the recommendation with evidence. Check reuse and boundaries against the code. Ask the user to approve material architecture choices. When the existing architecture already supports the feature, record that evidence and the coordinator decision.
 4. **Solution and UI design:** ask about unresolved behaviour and user choices. Present contracts, flows, states, decisions and criteria. Record the stage decision.
 5. **Iteration plan:** ask about any remaining delivery choices. Present affected files, coding approach, steps, checks, limits and risks. Record the stage decision.
