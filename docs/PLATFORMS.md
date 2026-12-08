@@ -2,44 +2,6 @@
 
 This document details how each supported AI coding agent platform loads and uses skills from this collection.
 
-## Engineering subagents
-
-Use the [`software-development-coordinator` agent](../agents/software-development-coordinator.md) in the main chat. Each app links directly to the shared [agents/](../agents/) and [skills/](../skills/) directories.
-
-Each role has one Markdown file with its full instructions. Claude Code and OpenCode load that file directly. Codex uses a short TOML file in the same directory to register each specialist and point to the Markdown instructions.
-
-| App | Project agent link | Project skill link |
-|---|---|---|
-| Codex | `.codex/agents` → `agents` | `.agents/skills` → `skills`. The `.codex/skills` link points to the same place. |
-| Claude Code | `.claude/agents` → `agents` | `.claude/skills` → `skills` |
-| OpenCode | `.opencode/agents` → `agents` | `.opencode/skills` → `skills` |
-
-Start the coordinator from the project directory.
-
-- **OpenCode.** Select `software-development-coordinator` as the primary agent.
-- **Claude Code.** Run `claude --agent software-development-coordinator`.
-- **Codex.** Start a normal chat and ask it to follow `agents/software-development-coordinator.md` as the primary agent. The prompts in `commands/` also direct the main chat to that file. Codex uses `.codex/agents` to register the specialists as subagents.
-
-The links work from a checkout that preserves symbolic links. For another project, include the shared directories for skills and agents. Create the same links in that project.
-
-Use the coordinator to assign the developer, tester, and reviewers to separate sessions. Codex subagents inherit the parent session's permissions. The role instructions define who may edit the reviewed files. [Codex subagents](https://developers.openai.com/codex/subagents) · [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) · [OpenCode agents](https://opencode.ai/docs/agents/)
-
-### Where the agent instructions are
-
-Commit `e8952b0e13f71268f1fd5a6890c0a542b7687971` deleted the original agent files. Its parent, `c5d2de5`, contains the original instructions. The table links each original role to its current instruction file. The current coordinator also includes the workflow and approval rules. The separate simplification reviewer has no original agent file in that revision.
-
-| Original file | Current agent |
-|---|---|
-| `agents/architect.md` | [`software-development-architecture`](../agents/software-development-architecture.md) |
-| `agents/code-reviewer.md` | [`software-development-code-review`](../agents/software-development-code-review.md) |
-| `agents/coordinator.md` | [`software-development-coordinator`](../agents/software-development-coordinator.md) |
-| `agents/developer.md` | [`software-development-coding`](../agents/software-development-coding.md) |
-| `agents/product-owner.md` | [`software-development-product-owner`](../agents/software-development-product-owner.md) |
-| `agents/security-reviewer.md` | [`software-development-security`](../agents/software-development-security.md) |
-| `agents/solution-designer.md` | [`software-development-design`](../agents/software-development-design.md) |
-| `agents/tester.md` | [`software-development-testing`](../agents/software-development-testing.md) |
-| `agents/ui-designer.md` | [`software-development-ui-ux`](../agents/software-development-ui-ux.md) |
-
 ## OpenCode
 
 **Skill Discovery Paths:**
