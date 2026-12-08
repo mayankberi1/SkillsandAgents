@@ -1,5 +1,21 @@
 # Generic MCP client lifecycle — BL-053
 
+## Restart revision 1 · 2026-12-08
+
+- **Request:** The user directed: "Start working on BL-053". The coordinator asked whether the restart reuses the previously approved revisions or re-examines requirements from scratch. The user chose "Reuse the approved revisions".
+- **Approved basis for the restart:** scope revision 3 (`APR-MCP-BL-003`), requirements revision 3 (`APR-MCP-REQ-005`), architecture revision 3 option C (`APR-MCP-ARCH-005`, FastMCP client with OS keyring storage), solution design revision 3 (`APR-MCP-DES-005`) with interaction design revision 1, and implementation plan revision 3 (`APR-MCP-IMPL-005`). The standing no-adapter preference stands.
+- **Baseline:** local `main` at `7382fe4` in `/home/mayank/PycharmProjects/SkillsandAgents`. The abandoned run's branches, worktrees, and code are deleted; the fresh write starts from this baseline.
+- **Routine revision within approved scope:** implementation plan revision 3 step 1 described carrying forward the six files from `codex/mcp-client` at `8433bfa` and refactoring them onto FastMCP. That branch no longer exists. The coding now writes the same eight-file scope fresh from the baseline. The file list, pins, acceptance checks, batch structure, and delivery rules are unchanged. The coordinator made this decision; no new user approval is required.
+- **Verified API facts from the abandoned run still apply:** `fastmcp-slim==4.2.7` installs the top-level module `fastmcp`; `py-key-value-aio==0.5.0` installs `key_value` with the keyring backend class `key_value.aio.stores.keyring.KeyringStore`. The old writable caches `/tmp/bl053-uv.Jh4cnt` (corrupted) and `/tmp/bl053-uv-bl053b` may no longer exist; the specialist must prepare a fresh writable uv cache.
+
+| Action | Owner | Status | Evidence or next action |
+|---|---|---|---|
+| Confirm the restart basis with the user | Coordinator | Done | The user chose to reuse the approved revisions. |
+| Record the restart decision | Coordinator | Done | This section, read back after the write. |
+| Update the backlog entry | Coordinator | Done | BL-053 row set to In Progress at Coding, linked to this record. |
+| Create the feature branch and worktree from `main` at `7382fe4` | Coordinator | Done | Branch `codex/bl-053-mcp-client` created at `7382fe4` in `/tmp/skillsandagents-bl-053-mcp-client`; verified with `git worktree list`. |
+| Batch 1 coding handoff | Coding specialist | In Progress | Fresh write of `skills/mcp-client/scripts/mcp_client.py` and `skills/mcp-client/tests/test_mcp_client.py` on the FastMCP client per solution design revision 3. The specialist reports its initial plan first. |
+
 ## Fresh discovery revision 1 · 2026-12-08
 
 - **Request:** Start BL-053 from the first stage. Use the earlier record below as history.
