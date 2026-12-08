@@ -1,6 +1,6 @@
 # Product backlog
 
-**Revision 201 · 2026-12-06.** Build a digital assistant from individual skills. Memory gives it a shared record of the user’s activity and its own actions. The final epic connects skills.
+**Revision 214 · 2026-12-08.** Build a digital assistant from individual skills. Memory gives it a shared record of the user’s activity and its own actions. The final epic connects skills. BL-053 is reset to Not Started at the user’s direction; its earlier build was abandoned and deleted, with the record kept in the [lifecycle record](iterations/mcp-client-lifecycle.md).
 
 **Current work:** BL-020 has a coding plan and waits for BL-052, the shared Google credential reader. The user approved delivery and asked to separate credentials from the Tasks feature. BL-027 depends on BL-052. BL-028 is the next Tasks feature after BL-027. The approved queue is revision 20. The table groups work by epic. **Queue rank** records the approved rank. An em dash means the record has no rank or dependency in that column.
 
@@ -40,12 +40,29 @@
 | EP-02 Banking | BL-015 Expose financial database operations | Let the assistant read and manage financial records through the approved database functions. | Done | Complete | 5 | 15 | BL-001 |
 | Shared skills | BL-033 Provide shared Google sign-in | Manage one Google authorization for supported skills through the operating system keyring. | Done | [Complete](iterations/google-auth-provider-lifecycle.md) | 3 | 37 | — |
 | Shared skills | BL-052 Share the Google credential reader | Keep keyring validation and access-token preparation in the Google sign-in provider. Use that reader from Gmail and make it available to other Google skills. | Blocked | [Pull request needs GitHub sign-in](#separate-credential-and-tasks-delivery) | 1 | — | BL-033 |
+| Shared skills | BL-053 Add a general MCP client | Sign in from the installed skill, list configured servers, find tools on one server, and call one selected tool. | Not Started | [Earlier run abandoned](iterations/mcp-client-lifecycle.md) | 3 | — | — |
 | Shared skills | BL-034 Provide shared settings | Save and retrieve non-secret settings for skills. | Done | [Complete](iterations/skill-settings-provider-lifecycle.md) | 1 | 17 | — |
 | Shared skills | BL-035 Correct the README skill list | Align the README skill list with the repository. | Done | Complete | 1 | 21 | — |
 | EP-01 Connect skills | BL-044 Call skills together | Let skills pass results to each other. Run dependent calls in order and independent calls at the same time. Show results and retry without repeating completed changes. | Proposed | Discovery | 2 | — | — |
 | EP-01 Connect skills | BL-040 Send Gmail statements to Banking | Find statement attachments from an approved source, pass saved files to the existing importer, and report imports, duplicates, and files that need review. | Proposed | Discovery | 3 | — | BL-017, BL-001 |
 
 The proposed delivery order is **Tasks → Memory → Calendar → Scheduling → Drive → Contacts → Connect skills**. Gmail maintenance, completed Banking work, and shared skills appear before the final epic for reference. See [epic outcomes and completion checks](product-backlog-history.md#proposed-epic-order) for the full descriptions.
+
+## BL-053 MCP client discovery draft
+
+**Approved scope revision 3.** Add one installable skill that can sign in and connect directly. It lists configured servers without connecting, lists tools on one selected server, and calls one selected tool. The user can also use an app's own tool when it is suitable.
+
+- Use the official Python MCP SDK to connect to a local process or a remote server over HTTP.
+- Support approved sign-in or credentials for Google and other providers. Keep credentials private. Report access failures and uncertain results. If a tool may have run, verify the result before repeating the call.
+- Include setup examples and local tests for both connection types. Leave changes to provider skills, a separate email skill, and mandatory tests with live accounts outside this scope.
+
+**Priority.** Plan BL-053 as a single feature with no queue rank. Queue revision 20 stays in effect. This scope has no direct backlog dependency because it can use local test servers and does not require changes to the shared Google credential reader in BL-052. BL-044 covers actions that use several skills.
+
+**Approval APR-MCP-BL-003.** On 2026-12-08 the user replied “yes” to scope revision 3 and single-feature planning without a queue rank. Scope revision 2 and its earlier build are in the [BL-053 lifecycle record](iterations/mcp-client-lifecycle.md#earlier-run).
+
+**Sign-in decision APR-MCP-ARCH-004.** The user selected option B. The installed skill owns browser sign-in, secure storage, and renewal for compatible remote MCP servers. It can sign in independently of the harness. [Architecture decision](iterations/mcp-client-lifecycle.md#revised-architecture-decision)
+
+**Reset to Not Started.** On 2026-12-08 the user directed the assistant to delete all mcp-client branches and code and to mark BL-053 as not started, intending a fresh start. The earlier run is abandoned; its branches and worktrees were deleted and the remote branch was removed by the user. Only the [lifecycle record](iterations/mcp-client-lifecycle.md) is kept as an audit trail. Approved scope revision 3 remains the last approved scope, but the run's design, implementation, and approval records do not carry forward. Restarting BL-053 requires a new user go-ahead; requirements may be re-examined from scratch at that time.
 
 ## Google Tasks delivery plan and BL-027 requirements
 
