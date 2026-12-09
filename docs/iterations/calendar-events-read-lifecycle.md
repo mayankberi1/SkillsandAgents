@@ -3,9 +3,13 @@
 Date: 2026-11-30  
 Backlog revision: 168  
 Queue at selection: revision 18  
-Current approved queue: revision 20  
+Current approved queue: revision 21
 Execution mode: queue  
-Active item: BL-036, rank 22, requirements; BL-020, rank 24, architecture (parked)
+Active item: none; BL-020 canceled on 2026-12-09
+
+## Cancellation · 2026-12-09
+
+The user canceled Google-specific skill backlog work and confirmed that existing skill files stay. BL-020 and its dependent Calendar items BL-021 and BL-022 are canceled under backlog revision 221 and queue revision 21. Stop BL-020 coding and reviews. Preserve the local Calendar branch and worktree as past work; no deletion, merge, or account change was requested. Earlier plans and approval records below remain as history. A later Calendar skill request needs a new backlog decision.
 
 ## Selection
 

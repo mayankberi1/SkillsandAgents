@@ -1,35 +1,35 @@
 # Product backlog
 
-**Revision 220 · 2026-12-09.** Revision 219 recorded BL-053 at batch 3 coding; batches 2 and 3 coding, reviews, final checks, and the local commit are now complete, leaving only the user’s manual merge. Build a digital assistant from individual skills. Memory gives it a shared record of the user’s activity and its own actions. The final epic connects skills. BL-053 is Done pending the user’s merge of `codex/bl-053-mcp-client` (`cf6fecc`) into `main`; its earlier build was abandoned and deleted, with the record kept in the [lifecycle record](iterations/mcp-client-lifecycle.md).
+**Revision 221 · 2026-12-09.** The user canceled open Google-specific skill work because they plan to use configured Google MCP servers. Queue revision 21 removes those items from active delivery. Existing skill files and completed work remain. BL-053 is Done pending the user’s merge of `codex/bl-053-mcp-client` into `main`; its keyring fix is commit `6310e1f`.
 
-**Current work:** BL-020 has a coding plan and waits for BL-052, the shared Google credential reader. The user approved delivery and asked to separate credentials from the Tasks feature. BL-027 depends on BL-052. BL-028 is the next Tasks feature after BL-027. The approved queue is revision 20. The table groups work by epic. **Queue rank** records the approved rank. An em dash means the record has no rank or dependency in that column.
+**Current work:** No Google-specific skill item is active. The approved queue is revision 21 and has no remaining ready item. Ranks on canceled rows show their former place in queue revision 20; they are not active. The table groups work by epic. An em dash means the record has no rank or dependency in that column.
 
 ## Epics and features
 
 | Epic | Feature | Description | Status | Stage | Scope rev. | Queue rank | Depends on |
 |---|---|---|---|---|---:|---:|---|
-| EP-06 Tasks | BL-027 Read Google Tasks | Find task lists and read their tasks. | Blocked | [Waiting for the shared reader](#separate-credential-and-tasks-delivery) | 1 | 31 | BL-052 |
-| EP-06 Tasks | BL-028 Create and update Google Tasks | Save a task or change its title, notes, due date, or position. | Ready | Requirements | 1 | 32 | BL-027 |
+| EP-06 Tasks | BL-027 Read Google Tasks | Find task lists and read their tasks. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 31 | BL-052 |
+| EP-06 Tasks | BL-028 Create and update Google Tasks | Save a task or change its title, notes, due date, or position. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 32 | BL-027 |
 | EP-06 Tasks | BL-041 Capture tasks from several sources | Accept tasks from the user or find actions and dates in source material, starting with Gmail. Keep source references and decide when inferred tasks need review. | Proposed | Discovery | 3 | — | BL-028 for saving |
-| EP-06 Tasks | BL-029 Complete and remove Google Tasks | Mark a task complete or remove a selected task. | Ready | Requirements | 1 | 33 | BL-027 |
+| EP-06 Tasks | BL-029 Complete and remove Google Tasks | Mark a task complete or remove a selected task. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 33 | BL-027 |
 | EP-05 Memory | BL-039 Store memory as nodes and connections | Represent source records, events, people, projects, preferences, and facts as nodes with connections. Save, find, correct, and forget items. Preserve source and time information. | Proposed | Discovery | 3 | — | — |
 | EP-05 Memory | BL-048 Capture connected sources in full | Record past and new emails, chats, bills, financial records, tasks, documents, and changes from connected sources. Link facts to source records and show coverage and gaps. | Proposed | Discovery | 2 | — | — |
 | EP-05 Memory | BL-049 Use relevant memory for requests and actions | Find context by meaning, source, date, and connection. Give relevant records to the assistant and other skills and respect the source’s access. | Proposed | Discovery | 2 | — | BL-039 |
 | EP-05 Memory | BL-050 Track changes and relationships | Link records that update, support, or contradict each other. Keep current and past states and show the evidence for changes and inferences. | Proposed | Discovery | 2 | — | BL-039 |
 | EP-05 Memory | BL-051 Record assistant actions | Record successful, failed, and skipped actions. Link actions to their requests, affected records, and results. | Proposed | Discovery | 1 | — | BL-039 |
-| EP-04 Calendar | BL-020 Read Calendar | Find events and availability in a date range, including recurring occurrences. Use the approved shared Google sign-in. | Blocked | [Coding](iterations/calendar-events-read-lifecycle.md#shared-reader-delivery-checkpoint) | 1 | 24 | BL-052 |
-| EP-04 Calendar | BL-021 Create and change events | Create or edit one non-recurring event. Show the target and guest notices before confirmation. | Ready | Requirements | 2 | 25 | BL-020 |
-| EP-04 Calendar | BL-022 Cancel events and manage invitations | Cancel one non-recurring event or reply to one non-recurring invitation. Show the event and action before confirmation. | Ready | Requirements | 2 | 26 | BL-020 |
+| EP-04 Calendar | BL-020 Read Calendar | Find events and availability in a date range, including recurring occurrences. Use the approved shared Google sign-in. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 24 | BL-052 |
+| EP-04 Calendar | BL-021 Create and change events | Create or edit one non-recurring event. Show the target and guest notices before confirmation. | Canceled | [Cancellation](#google-skill-work-canceled) | 2 | 25 | BL-020 |
+| EP-04 Calendar | BL-022 Cancel events and manage invitations | Cancel one non-recurring event or reply to one non-recurring invitation. Show the event and action before confirmation. | Canceled | [Cancellation](#google-skill-work-canceled) | 2 | 26 | BL-020 |
 | EP-07 Scheduling | BL-042 Decide how scheduled work runs | Compare reminders, recurring actions, and actions that start after an event. Decide where runs happen, what access they need, and how to pause or retry them. | Proposed | Discovery | 3 | — | — |
-| EP-08 Drive | BL-023 Find Drive files | Search Drive and inspect matching files. | Ready | Requirements | 1 | 27 | — |
-| EP-08 Drive | BL-024 Download and export Drive files | Retrieve files in a suitable format for another skill. | Ready | Requirements | 1 | 28 | BL-023 |
-| EP-08 Drive | BL-025 Add Drive files | Upload a supplied file to Drive. | Ready | Requirements | 1 | 29 | BL-023 |
-| EP-08 Drive | BL-026 Organize and share Drive files | Organize files and change access when the user requests it. | Ready | Requirements | 1 | 30 | BL-023 |
-| EP-09 Contacts | BL-030 Read Contacts | Find contacts and read their details. | Ready | Requirements | 1 | 34 | — |
-| EP-09 Contacts | BL-031 Add and update Contacts | Add a contact or update the selected record. | Ready | Requirements | 1 | 35 | BL-030 |
-| EP-09 Contacts | BL-032 Remove Contacts | Remove a selected contact. | Ready | Requirements | 1 | 36 | BL-030 |
-| EP-03 Gmail | BL-037 Manage automatic Gmail label rules | Manage rules that apply labels to matching email. | Ready | Requirements | 1 | 23 | — |
-| EP-03 Gmail | BL-038 Classify Gmail messages for review | Suggest the user’s reading, message type, and retention labels for selected messages. Confirm the group before applying labels. | Ready | Requirements | 1 | — | BL-018 |
+| EP-08 Drive | BL-023 Find Drive files | Search Drive and inspect matching files. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 27 | — |
+| EP-08 Drive | BL-024 Download and export Drive files | Retrieve files in a suitable format for another skill. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 28 | BL-023 |
+| EP-08 Drive | BL-025 Add Drive files | Upload a supplied file to Drive. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 29 | BL-023 |
+| EP-08 Drive | BL-026 Organize and share Drive files | Organize files and change access when the user requests it. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 30 | BL-023 |
+| EP-09 Contacts | BL-030 Read Contacts | Find contacts and read their details. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 34 | — |
+| EP-09 Contacts | BL-031 Add and update Contacts | Add a contact or update the selected record. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 35 | BL-030 |
+| EP-09 Contacts | BL-032 Remove Contacts | Remove a selected contact. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 36 | BL-030 |
+| EP-03 Gmail | BL-037 Manage automatic Gmail label rules | Manage rules that apply labels to matching email. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 23 | — |
+| EP-03 Gmail | BL-038 Classify Gmail messages for review | Suggest the user’s reading, message type, and retention labels for selected messages. Confirm the group before applying labels. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | — | BL-018 |
 | EP-03 Gmail | BL-016 Name the existing skill Gmail | Rename the Gmail skill and preserve access to the saved Google sign-in. | Done | [Complete](iterations/gmail-skill-rename-lifecycle.md) | 3 | 16 | — |
 | EP-03 Gmail | BL-017 Retrieve Gmail attachments | List and save selected message attachments. | Done | [Complete](iterations/gmail-attachments-lifecycle.md) | 2 | 18 | BL-034 |
 | EP-03 Gmail | BL-018 Organize Gmail messages | Search and read selected messages, then apply labels, archive, or star with confirmation. | Done | [Complete](iterations/gmail-organize-lifecycle.md) | 1 | 19 | — |
@@ -39,14 +39,18 @@
 | EP-02 Banking | BL-009 Tag transactions and identify merchants | Apply vendor names, categories, and user tags with reusable rules. | Done | [Complete](iterations/bank-tagging-lifecycle.md) | 2 | 2 | BL-001 |
 | EP-02 Banking | BL-015 Expose financial database operations | Let the assistant read and manage financial records through the approved database functions. | Done | Complete | 5 | 15 | BL-001 |
 | Shared skills | BL-033 Provide shared Google sign-in | Manage one Google authorization for supported skills through the operating system keyring. | Done | [Complete](iterations/google-auth-provider-lifecycle.md) | 3 | 37 | — |
-| Shared skills | BL-052 Share the Google credential reader | Keep keyring validation and access-token preparation in the Google sign-in provider. Use that reader from Gmail and make it available to other Google skills. | Blocked | [Pull request needs GitHub sign-in](#separate-credential-and-tasks-delivery) | 1 | — | BL-033 |
+| Shared skills | BL-052 Share the Google credential reader | Keep keyring validation and access-token preparation in the Google sign-in provider. Use that reader from Gmail and make it available to other Google skills. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | — | BL-033 |
 | Shared skills | BL-053 Add a general MCP client | Sign in from the installed skill, list configured servers, find tools on one server, and call one selected tool. | Done (merge pending) | [Delivery](iterations/mcp-client-lifecycle.md#delivery--2026-12-09) | 3 | — | — |
 | Shared skills | BL-034 Provide shared settings | Save and retrieve non-secret settings for skills. | Done | [Complete](iterations/skill-settings-provider-lifecycle.md) | 1 | 17 | — |
 | Shared skills | BL-035 Correct the README skill list | Align the README skill list with the repository. | Done | Complete | 1 | 21 | — |
 | EP-01 Connect skills | BL-044 Call skills together | Let skills pass results to each other. Run dependent calls in order and independent calls at the same time. Show results and retry without repeating completed changes. | Proposed | Discovery | 2 | — | — |
-| EP-01 Connect skills | BL-040 Send Gmail statements to Banking | Find statement attachments from an approved source, pass saved files to the existing importer, and report imports, duplicates, and files that need review. | Proposed | Discovery | 3 | — | BL-017, BL-001 |
+| EP-01 Connect skills | BL-040 Send Gmail statements to Banking | Find statement attachments from an approved source, pass saved files to the existing importer, and report imports, duplicates, and files that need review. | Canceled | [Cancellation](#google-skill-work-canceled) | 3 | — | BL-017, BL-001 |
 
-The proposed delivery order is **Tasks → Memory → Calendar → Scheduling → Drive → Contacts → Connect skills**. Gmail maintenance, completed Banking work, and shared skills appear before the final epic for reference. See [epic outcomes and completion checks](product-backlog-history.md#proposed-epic-order) for the full descriptions.
+The earlier proposed delivery order is retained below as history. Future work needs a new order. BL-041 still covers tasks from several sources, but its saving step depends on canceled BL-028 and needs a new plan before approval. BL-048's proposed Gmail pilot also needs review before approval.
+
+## Google skill work canceled
+
+On 2026-12-09, the user directed cancellation of Google-specific skill work because they plan to configure and use Google MCP servers. They confirmed that this means **backlog work only**. Queue revision 21 removes BL-020 through BL-032, BL-037, BL-038, BL-040, and BL-052 from active delivery. The listed former ranks remain for history. Completed BL-016 through BL-019, BL-033, and BL-036 keep their Done status. Existing skill files, local branches, the BL-052 remote branch, and past records remain; this decision does not delete code or change accounts. BL-041 and BL-048 remain proposed and need revised plans for any Google-related source or saving step. No Google MCP connection was tested as part of this backlog change.
 
 ## BL-053 MCP client discovery draft
 
@@ -56,7 +60,7 @@ The proposed delivery order is **Tasks → Memory → Calendar → Scheduling �
 - Support approved sign-in or credentials for Google and other providers. Keep credentials private. Report access failures and uncertain results. If a tool may have run, verify the result before repeating the call.
 - Include setup examples and local tests for both connection types. Leave changes to provider skills, a separate email skill, and mandatory tests with live accounts outside this scope.
 
-**Priority.** Plan BL-053 as a single feature with no queue rank. Queue revision 20 stays in effect. This scope has no direct backlog dependency because it can use local test servers and does not require changes to the shared Google credential reader in BL-052. BL-044 covers actions that use several skills.
+**Priority.** BL-053 was planned as a single feature with no queue rank. Queue revision 20 stayed in effect at that approval. This scope has no direct backlog dependency because it can use local test servers and does not require changes to the shared Google credential reader in BL-052. BL-044 covers actions that use several skills.
 
 **Approval APR-MCP-BL-003.** On 2026-12-08 the user replied “yes” to scope revision 3 and single-feature planning without a queue rank. Scope revision 2 and its earlier build are in the [BL-053 lifecycle record](iterations/mcp-client-lifecycle.md#earlier-run).
 
