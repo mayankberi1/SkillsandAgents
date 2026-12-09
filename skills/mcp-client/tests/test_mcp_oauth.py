@@ -236,3 +236,17 @@ def test_storage_failure_is_safe(service, monkeypatch):
     )
     with pytest.raises(ClientError, match="^storage_unavailable$"):
         run(MCPClient(settings).list_tools("remote"))
+
+
+def test_keyring_read_failure_is_storage_unavailable(monkeypatch):
+    monkeypatch.setattr(mcp_oauth, "NATIVE_BACKENDS", (__name__,))
+    monkeypatch.setattr(
+        mcp_oauth.keyring, "get_keyring", lambda: type("NativeBackend", (), {})()
+    )
+
+    def fail_read(*_args, **_kwargs):
+        raise RuntimeError("keyring locked")
+
+    monkeypatch.setattr(mcp_oauth.keyring, "get_password", fail_read)
+    with pytest.raises(mcp_oauth.AuthFailure, match="^storage_unavailable$"):
+        mcp_oauth._native_keyring()

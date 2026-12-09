@@ -50,6 +50,7 @@ def _native_keyring() -> None:
             for item in backends
         ):
             raise ValueError
+        keyring.get_password("mcp-client-access-check", "read")
     except Exception:  # noqa: BLE001 - Native keyring backends can raise custom errors.
         raise AuthFailure("storage_unavailable") from None
 
