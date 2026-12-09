@@ -1,6 +1,6 @@
 # Product backlog
 
-**Revision 214 · 2026-12-08.** Build a digital assistant from individual skills. Memory gives it a shared record of the user’s activity and its own actions. The final epic connects skills. BL-053 is reset to Not Started at the user’s direction; its earlier build was abandoned and deleted, with the record kept in the [lifecycle record](iterations/mcp-client-lifecycle.md).
+**Revision 220 · 2026-12-09.** Revision 219 recorded BL-053 at batch 3 coding; batches 2 and 3 coding, reviews, final checks, and the local commit are now complete, leaving only the user’s manual merge. Build a digital assistant from individual skills. Memory gives it a shared record of the user’s activity and its own actions. The final epic connects skills. BL-053 is Done pending the user’s merge of `codex/bl-053-mcp-client` (`cf6fecc`) into `main`; its earlier build was abandoned and deleted, with the record kept in the [lifecycle record](iterations/mcp-client-lifecycle.md).
 
 **Current work:** BL-020 has a coding plan and waits for BL-052, the shared Google credential reader. The user approved delivery and asked to separate credentials from the Tasks feature. BL-027 depends on BL-052. BL-028 is the next Tasks feature after BL-027. The approved queue is revision 20. The table groups work by epic. **Queue rank** records the approved rank. An em dash means the record has no rank or dependency in that column.
 
@@ -40,7 +40,7 @@
 | EP-02 Banking | BL-015 Expose financial database operations | Let the assistant read and manage financial records through the approved database functions. | Done | Complete | 5 | 15 | BL-001 |
 | Shared skills | BL-033 Provide shared Google sign-in | Manage one Google authorization for supported skills through the operating system keyring. | Done | [Complete](iterations/google-auth-provider-lifecycle.md) | 3 | 37 | — |
 | Shared skills | BL-052 Share the Google credential reader | Keep keyring validation and access-token preparation in the Google sign-in provider. Use that reader from Gmail and make it available to other Google skills. | Blocked | [Pull request needs GitHub sign-in](#separate-credential-and-tasks-delivery) | 1 | — | BL-033 |
-| Shared skills | BL-053 Add a general MCP client | Sign in from the installed skill, list configured servers, find tools on one server, and call one selected tool. | In Progress | [Restarted](iterations/mcp-client-lifecycle.md#restart-revision-1-2026-12-08) | 3 | — | — |
+| Shared skills | BL-053 Add a general MCP client | Sign in from the installed skill, list configured servers, find tools on one server, and call one selected tool. | Done (merge pending) | [Delivery](iterations/mcp-client-lifecycle.md#delivery--2026-12-09) | 3 | — | — |
 | Shared skills | BL-034 Provide shared settings | Save and retrieve non-secret settings for skills. | Done | [Complete](iterations/skill-settings-provider-lifecycle.md) | 1 | 17 | — |
 | Shared skills | BL-035 Correct the README skill list | Align the README skill list with the repository. | Done | Complete | 1 | 21 | — |
 | EP-01 Connect skills | BL-044 Call skills together | Let skills pass results to each other. Run dependent calls in order and independent calls at the same time. Show results and retry without repeating completed changes. | Proposed | Discovery | 2 | — | — |
@@ -62,7 +62,7 @@ The proposed delivery order is **Tasks → Memory → Calendar → Scheduling �
 
 **Sign-in decision APR-MCP-ARCH-004.** The user selected option B. The installed skill owns browser sign-in, secure storage, and renewal for compatible remote MCP servers. It can sign in independently of the harness. [Architecture decision](iterations/mcp-client-lifecycle.md#revised-architecture-decision)
 
-**Reset to Not Started.** On 2026-12-08 the user directed the assistant to delete all mcp-client branches and code and to mark BL-053 as not started, intending a fresh start. The earlier run is abandoned; its branches and worktrees were deleted and the remote branch was removed by the user. Only the [lifecycle record](iterations/mcp-client-lifecycle.md) is kept as an audit trail. Approved scope revision 3 remains the last approved scope, but the run's design, implementation, and approval records do not carry forward. Restarting BL-053 requires a new user go-ahead; requirements may be re-examined from scratch at that time.
+**Earlier reset to Not Started.** On 2026-12-08 the user directed the assistant to delete all mcp-client branches and code and to mark BL-053 as not started, intending a fresh start. The earlier run is abandoned; its branches and worktrees were deleted and the remote branch was removed by the user. Only the [lifecycle record](iterations/mcp-client-lifecycle.md) is kept as an audit trail. The user later approved a restart and chose to reuse the approved revisions, as recorded in the lifecycle record.
 
 ## Google Tasks delivery plan and BL-027 requirements
 
