@@ -1,8 +1,8 @@
 # Product backlog
 
-**Revision 221 · 2026-12-09.** The user canceled open Google-specific skill work because they plan to use configured Google MCP servers. Queue revision 21 removes those items from active delivery. Existing skill files and completed work remain. BL-053 is Done pending the user’s merge of `codex/bl-053-mcp-client` into `main`; its keyring fix is commit `6310e1f`.
+**Revision 247 · 2026-12-11.** BL-039 is in review after approved plan revision 4 and the user-approved review fixes. Local tests and static checks cover the corrected independent skill. Live Neo4j, native OS setup, and cross-harness acceptance remain unverified. Queue revision 26 and the Memory feature order remain unchanged. BL-053 remains Done after its local merge; the user owns pushes.
 
-**Current work:** No Google-specific skill item is active. The approved queue is revision 21 and has no remaining ready item. Ranks on canceled rows show their former place in queue revision 20; they are not active. The table groups work by epic. An em dash means the record has no rank or dependency in that column.
+**Current work:** BL-039 scope 10, review. Requirements revision 10 and solution design revision 12 were approved as APR-MEM-SD-009. Plan revision 4 records coding approval. The user approved fixes from the review on 2026-12-11. The feature branch is `codex/bl-039-memory` in `/tmp/skillsandagents-bl-039-memory`, based on `f710d5b`. No Neo4j installation or live app access ran. BL-049 remains dependent on BL-039; the full search-before-reply flow is not delivered yet.
 
 ## Epics and features
 
@@ -12,11 +12,11 @@
 | EP-06 Tasks | BL-028 Create and update Google Tasks | Save a task or change its title, notes, due date, or position. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 32 | BL-027 |
 | EP-06 Tasks | BL-041 Capture tasks from several sources | Accept tasks from the user or find actions and dates in source material, starting with Gmail. Keep source references and decide when inferred tasks need review. | Proposed | Discovery | 3 | — | BL-028 for saving |
 | EP-06 Tasks | BL-029 Complete and remove Google Tasks | Mark a task complete or remove a selected task. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 33 | BL-027 |
-| EP-05 Memory | BL-039 Store memory as nodes and connections | Represent source records, events, people, projects, preferences, and facts as nodes with connections. Save, find, correct, and forget items. Preserve source and time information. | Proposed | Discovery | 3 | — | — |
-| EP-05 Memory | BL-048 Capture connected sources in full | Record past and new emails, chats, bills, financial records, tasks, documents, and changes from connected sources. Link facts to source records and show coverage and gaps. | Proposed | Discovery | 2 | — | — |
-| EP-05 Memory | BL-049 Use relevant memory for requests and actions | Find context by meaning, source, date, and connection. Give relevant records to the assistant and other skills and respect the source’s access. | Proposed | Discovery | 2 | — | BL-039 |
-| EP-05 Memory | BL-050 Track changes and relationships | Link records that update, support, or contradict each other. Keep current and past states and show the evidence for changes and inferences. | Proposed | Discovery | 2 | — | BL-039 |
-| EP-05 Memory | BL-051 Record assistant actions | Record successful, failed, and skipped actions. Link actions to their requests, affected records, and results. | Proposed | Discovery | 1 | — | BL-039 |
+| EP-05 Memory | BL-039 Store memory as nodes and connections | Store selected facts as graph nodes with vectors, source references, time, and six typed links. Capture messages when a harness calls the independent Memory skill. Install and set up Neo4j after the user approves the exact setup plan. Let the user find, correct, and delete facts from either harness. | In Progress | Reviews | 10 | 1 | — |
+| EP-05 Memory | BL-048 Capture connected sources in full | Record past and new emails, chats, bills, financial records, tasks, documents, and changes from connected sources. Link facts to source records and show coverage and gaps. | Ready | Requirements | 3 | 5 | BL-039 |
+| EP-05 Memory | BL-049 Use relevant memory for requests and actions | Search memory before each supported reply. Find close nodes, expand through all links to the configured depth, compact context when needed, and keep source details. | Ready | Requirements | 3 | 2 | BL-039 |
+| EP-05 Memory | BL-050 Track changes and relationships | Link records that update, support, or contradict each other. Keep current and past states and show the evidence for changes and inferences. | Ready | Requirements | 2 | 4 | BL-039 |
+| EP-05 Memory | BL-051 Record assistant actions | Record successful, failed, and skipped actions. Link actions to their requests, affected records, and results. | Ready | Requirements | 1 | 3 | BL-039 |
 | EP-04 Calendar | BL-020 Read Calendar | Find events and availability in a date range, including recurring occurrences. Use the approved shared Google sign-in. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | 24 | BL-052 |
 | EP-04 Calendar | BL-021 Create and change events | Create or edit one non-recurring event. Show the target and guest notices before confirmation. | Canceled | [Cancellation](#google-skill-work-canceled) | 2 | 25 | BL-020 |
 | EP-04 Calendar | BL-022 Cancel events and manage invitations | Cancel one non-recurring event or reply to one non-recurring invitation. Show the event and action before confirmation. | Canceled | [Cancellation](#google-skill-work-canceled) | 2 | 26 | BL-020 |
@@ -40,7 +40,7 @@
 | EP-02 Banking | BL-015 Expose financial database operations | Let the assistant read and manage financial records through the approved database functions. | Done | Complete | 5 | 15 | BL-001 |
 | Shared skills | BL-033 Provide shared Google sign-in | Manage one Google authorization for supported skills through the operating system keyring. | Done | [Complete](iterations/google-auth-provider-lifecycle.md) | 3 | 37 | — |
 | Shared skills | BL-052 Share the Google credential reader | Keep keyring validation and access-token preparation in the Google sign-in provider. Use that reader from Gmail and make it available to other Google skills. | Canceled | [Cancellation](#google-skill-work-canceled) | 1 | — | BL-033 |
-| Shared skills | BL-053 Add a general MCP client | Sign in from the installed skill, list configured servers, find tools on one server, and call one selected tool. | Done (merge pending) | [Delivery](iterations/mcp-client-lifecycle.md#delivery--2026-12-09) | 3 | — | — |
+| Shared skills | BL-053 Add a general MCP client | Sign in from the installed skill, list configured servers, find tools on one server, and call one selected tool. | Done | [Delivery](iterations/mcp-client-lifecycle.md#delivery) | 3 | — | — |
 | Shared skills | BL-034 Provide shared settings | Save and retrieve non-secret settings for skills. | Done | [Complete](iterations/skill-settings-provider-lifecycle.md) | 1 | 17 | — |
 | Shared skills | BL-035 Correct the README skill list | Align the README skill list with the repository. | Done | Complete | 1 | 21 | — |
 | EP-01 Connect skills | BL-044 Call skills together | Let skills pass results to each other. Run dependent calls in order and independent calls at the same time. Show results and retry without repeating completed changes. | Proposed | Discovery | 2 | — | — |
@@ -150,6 +150,54 @@ The user approved delivery to `mayankberi1/SkillsandAgents` and asked to separat
 
 - **BL-052 credentials:** Commit `9397d57` was pushed to `origin/codex/bl-052-google-credentials`. The credentials-only diff changes the provider and Gmail. The main chat ran 149 focused offline tests and confirmed one credential reader and no Tasks scope in this branch. `git diff --check` passed. Git confirmed the remote branch and found no pull request ref for the commit. The terminal has SSH access for Git operations and no GitHub CLI or HTTPS credential to create the pull request. [Pull request form](https://github.com/mayankberi1/SkillsandAgents/pull/new/codex/bl-052-google-credentials).
 - **BL-027 Tasks:** The diff between `9397d57` and the already tested combined commit `99705d5` contains the Tasks skill, its scope, tests, and catalog entries. `git apply --check /tmp/bl-027-tasks-only.patch` passed against the credentials branch. The fetched `origin/main` still points to `ddb0952`. Wait until BL-052 reaches `main`, then apply and verify this diff on a fresh branch from the target branch.
+
+## EP-05 Memory discovery draft 4
+
+**Status:** EP-05 scope revision 10 and queue revision 26 approved on 2026-12-11. The user selected Deep Agents and OpenCode as harnesses for the first shared Memory skill, facts and source links, and retention until deletion. The user approved BL-039 scope 10, BL-049 scope 3, BL-051 scope 1, BL-050 scope 2, and BL-048 scope 3 in this order. The user selected Neo4j Community in architecture. Requirements revision 10 and solution design revision 12 are approved. Plan revision 4 and the review fixes are approved; implementation remains under review. The user clarified that the build uses an independent skill and Python scripts, not app plug-ins or LangChain code, and that the skill must work across operating systems. Each full turn searches before the model answers, adds related nodes to context, reuses those nodes for link proposals, then saves supported new or changed facts and links in one `save_nodes` transaction before the harness returns the reply.
+
+**Outcome:** Each connected app can send the events it exposes with permission. Memory selects useful facts from those events, saves their source links, and lets the user find, correct, and delete saved facts. The first trial uses Deep Agents and OpenCode. The user selected all connected chats, including private chats when an app exposes them and the user has connected that app. Memory does not save full messages, full tool results, passwords, tokens, or payment numbers in this trial. Saved facts and links remain until the user deletes them. Deleting a Memory fact does not delete its original source. If source access ends, Memory marks its link unavailable. These limits are part of the proposal for approval.
+
+| Approved Memory rank | Item | First result | Depends on |
+|---:|---|---|---|
+| 1 | BL-039 · scope 10 | Save selected facts as graph nodes with vectors, source references, time, and six typed links. Capture messages when Deep Agents and OpenCode call the independent skill. Find, correct, and delete facts from either harness. Let the user configure the embedding endpoint and model and rebuild vectors safely when the model changes. Install and set up Neo4j after approval of the exact plan. | None; implementation review and live acceptance remain open. |
+| 2 | BL-049 · scope 3 | Before each supported reply, find close nodes, expand through all links in both directions to the chosen depth, and compact context when needed. The harness gives this context to the model. After it prepares its reply, the model saves supported new or changed facts and links before the harness returns the reply. | BL-039. |
+| 3 | BL-051 · scope 1 | Record successful, failed, and skipped assistant actions with links to requests and results. | BL-039. |
+| 4 | BL-050 · scope 2 | Show later changes, supporting records, and conflicting claims without losing earlier states. | BL-039. |
+| 5 | BL-048 · scope 3 | Add past records and new records from connected sources, report coverage and gaps, and choose the first source in its own discovery stage. The former Gmail-only pilot is withdrawn. | BL-039 for the shared record. |
+
+**First check:** Save a selected house-repair fact from a Deep Agents chat, including work by one delegated agent. Find it from OpenCode with a source link. Correct it in OpenCode and check the new value in Deep Agents. Delete it and check that neither app returns it. Repeat one event and check that Memory keeps one fact. Check a failed action and a source link after access ends. Report missing event types instead of claiming full capture.
+
+**Evidence and limits:** [Deep Agents documents event streams for main and delegated agents](https://docs.langchain.com/oss/python/deepagents/subagents#streaming). [OpenCode documents an event stream](https://opencode.ai/docs/build/sdk/#stream-events) and [server plugins](https://opencode.ai/docs/build/plugins/). [MCP documents context exchange](https://modelcontextprotocol.io/docs/learn/architecture); it does not supply automatic chat capture by itself. The repository has a [user-profile skill](../skills/user-profile/SKILL.md) for stated profile facts and an empty `tools/memory.py`; BL-039 must avoid duplicate profile facts. No live event capture, source access, deletion, or two-app test has run. During design, choose where the shared Memory process runs and verify the actual event fields and access rules in both app versions.
+
+**Approval proposal:** Approve candidate EP-05 revision 6 and the five named scope revisions above, with the proposed Memory order, as queue revision 22. This would make BL-039 Ready for requirements; it would not approve architecture, implementation, or live access. Keep all other proposed items out of the queue. The source and retention rules above are part of this approval target.
+
+**Approval APR-MEM-BL-001:** The user replied “Approved. Build the architecture.” The approved list and policy are recorded above. BL-039 moved to requirements; the main chat then checked its requirements against this approved scope. Architecture work is requested, but no architecture choice or implementation has been approved yet.
+
+**Architecture decision update — 2026-12-10:** At the user's request, the architecture review selected a local Neo4j Community database. This decision does not change the approved scope by itself. The user then asked for a Memory build backlog. [Proposal 224](iterations/memory-build-backlog.md) keeps queue revision 22 unchanged and proposes BL-039 scope 7 and BL-049 scope 3. Those scope updates await approval.
+
+**Backlog approval APR-MEM-BL-002 — 2026-12-10:** The user approved BL-039 scope 7, BL-049 scope 3, the delivery slices, and the proposed defaults in [Memory build backlog revision 224](iterations/memory-build-backlog.md). EP-05 moved to scope revision 7 and queue revision 23. The approved order and ranks did not change. BL-039 is active at requirements. This approval does not approve implementation, app access, or Neo4j installation.
+
+**Backlog approval APR-MEM-BL-003 — 2026-12-11:** The user approved BL-039 scope 8 and requirements revision 4. Queue revision 24 keeps the approved Memory ranks and order. BL-039 is active at solution design; BL-049 waits for BL-039. The approved additions let the user configure the embedding endpoint and model, use Ollama on a private IP or host name, use an OpenAI-compatible embedding API, store API keys in the operating-system keyring, limit access to private endpoints, and rebuild vectors safely when the model changes. This approval permits solution design only.
+
+**Backlog approval APR-MEM-BL-004 — 2026-12-11:** The user approved adding `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO` to BL-039. This sets BL-039 and EP-05 to scope revision 9 and queue revision 25. The feature order and ranks do not change. Requirements revision 6 is approved. Broad conflict analysis remains in BL-050. This approval permits solution design only.
+
+**Backlog approval APR-MEM-BL-006 — 2026-12-11:** The user approved Neo4j installation and setup after approval of each exact plan. This sets BL-039 and EP-05 to scope revision 10 and queue revision 26. The feature order and ranks do not change. Requirements revision 7 is approved. This approval permits solution design only.
+
+**Solution design approval APR-MEM-SD-007 — 2026-12-11:** The user approved BL-039 solution design revision 7. This permits iteration planning only; it does not approve implementation, installation, or live app access.
+
+**Iteration plan approval APR-MEM-PLAN-001 — 2026-12-11:** The user approved BL-039 iteration plan revision 2. This permits a coding plan only; it does not approve code changes, tests, installation, or live app access.
+
+**User clarification — 2026-12-11:** The user clarified that the deliverable is an independent Memory skill with accompanying Python scripts. The harness model calls the skill using harness instructions. Do not add LangChain tool code or an OpenCode plug-in. This changes the solution design and invalidates iteration plan revision 2 and coding plan revision 1. No dependency or code change was approved.
+
+**User clarification — 2026-12-11:** For every user prompt, search memory first and add related nodes to the model context. After the model uses that context, save supported new or changed facts before the harness returns its reply. This uses approved BL-049 scope 3 for search and context. It keeps the approved queue order: BL-039 capture first, then BL-049 adds per-message search and context. Both features are needed for the full turn flow.
+
+**User clarification — 2026-12-11:** Use the nodes returned by the first prompt search when the model proposes links for new facts. Do not search for related nodes again during the same turn.
+
+**User direction — 2026-12-11:** The Memory skill must work independently of the operating system. Revise the requirements and design so the skill uses one command interface across operating systems and setup uses platform-specific methods. The Ubuntu-only limit in iteration plan revision 3 was rejected; that plan is superseded.
+
+**Approval — 2026-12-11:** The user approved requirements revision 9 and solution design revision 11. Iteration planning is the next stage. This approval does not permit coding, tests, installation, or live app access.
+
+**Approval APR-MEM-SD-009 — 2026-12-11:** The user approved requirements revision 10 and solution design revision 12. The next stage is a new OS-independent iteration plan for BL-039. This approval permits iteration planning only; it does not approve coding, tests, installation, or live app access.
 
 ## EP-05 Memory discovery draft 3
 

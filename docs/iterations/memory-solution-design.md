@@ -1,0 +1,240 @@
+# Memory solution design — BL-039 scope 10
+
+Date: 2026-12-11  
+Revision: 12  
+Backlog: revision 245; approved queue revision 26  
+Requirements: [BL-039 revision 10](memory-requirements.md), user direction recorded 2026-12-11  
+Status: revision 12 approved as APR-MEM-SD-009; implementation is under review
+
+## Purpose
+
+Define the full prompt flow. BL-049 searches and returns context before the answer model responds. BL-039 saves new or changed facts after the model reads that context and before it returns the final answer.
+
+## Main choices
+
+| Part | Design |
+|---|---|
+| Graph store | Neo4j Community on the main computer. Bolt listens on loopback. |
+| Embeddings | Configurable URL and model. Setup asks the user to choose. Support OpenAI-compatible `/v1/embeddings`. |
+| First model | No fixed default. Recommend Qwen3-Embedding-0.6B with Ollama on the second laptop for local use. OpenAI `text-embedding-3-small` is a hosted option. |
+| Skill count | Use one Memory skill. Its instructions cover fact extraction, relation proposals, storage, and link saving. |
+| Operating systems | Use the same skill commands on Windows, macOS, and Linux. Setup uses each host's supported install, path, service, and keyring methods. |
+| Harness trigger | The user adds one short instruction to each harness. It calls the independent Memory skill for each user message. Do not add app plug-ins or framework adapters. |
+| Turn order | Search and return related memory first. The model uses that context to prepare its reply. Then it saves supported new or changed facts and links before it returns the final reply. |
+| Fact selection | The harness model follows the skill and creates fact proposals. Python checks and stores them; it does not call a chat model. |
+| Save order | The model proposes facts and links together. One `save_nodes` call saves both in one Neo4j transaction. |
+| Link types | Use `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO`. |
+| Update link | Save `UPDATES` and mark the earlier fact superseded in one transaction. Other link types do not change node status. |
+| Model change | Build and check a new vector set. Keep the current set active until the new one is ready. |
+
+Qwen's Ollama download is 639 MB. OpenAI lists `text-embedding-3-small` at USD 0.02 per million input tokens. Benchmarks do not show which model will work best for this user's facts. [Qwen model](https://ollama.com/library/qwen3-embedding:0.6b), [OpenAI embeddings](https://developers.openai.com/api/docs/guides/embeddings).
+
+## Parts and flow
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant H as Harness model
+    participant P as Memory Python commands
+    participant E as Embedding service
+    participant G as Neo4j
+    U->>H: User prompt
+    H->>P: search_context(prompt, top_k, depth, budget)
+    P->>E: Create query vector
+    E-->>P: Query vector
+    P->>G: Find close nodes and traverse links
+    G-->>P: Nodes and sources
+    P-->>H: Context and related node records
+    H->>H: Prepare reply using prompt and memory context
+    H->>P: save_nodes(facts, relations, source, event ID)
+    P->>E: Embed accepted fact fields
+    E-->>P: Fact vectors
+    P->>G: Save facts, vectors, sources, event marker, and relations in one transaction
+    G-->>P: Fact IDs and saved relations
+    H-->>U: Final reply
+```
+
+1. The harness passes the new prompt and available source reference to `search_context` before the reply model answers.
+2. Python embeds the prompt, searches the closest active nodes, follows all six link types in both directions to the selected depth, and compacts the result to the context budget. It returns the context and the related node records, including node IDs and source references. BL-049 owns these search settings.
+3. The harness gives the original prompt and returned context to the model. The model uses both to prepare its reply. If search fails, it continues without memory and does not claim that it used memory.
+4. Before the final reply, the same model selects durable facts supported by the user's prompt and proposes links to suitable earlier nodes from the first search result. It passes both proposals and the source reference to one `save_nodes` call. It does not pass raw prompt text to Python for fact extraction.
+5. `save_nodes` accepts `facts`, `relations`, `source`, and `event_id`. Each fact has a unique request-local `fact_key` and has `what`, `why`, `who`, `when`, and `how`; include only details supported by the prompt and leave missing details empty. Each relation has a `from_fact_key`, `relation_with` (an earlier node ID from the first search result), `relation_type`, and `evidence`. Example:
+
+```json
+{
+  "facts": [{
+    "fact_key": "f1",
+    "fact": "The project uses Neo4j Community.",
+    "what": "The project uses Neo4j Community.",
+    "why": "The user chose it for graph storage.",
+    "who": "The user",
+    "when": "2026-12-11",
+    "how": "The user approved the architecture choice.",
+    "confidence": 0.98
+  }],
+  "relations": [{
+    "from_fact_key": "f1",
+    "relation_with": "earlier-node-id",
+    "relation_type": "EXTENDS",
+    "evidence": "The new fact adds a detail to the earlier fact."
+  }],
+  "source": {"harness": "example", "conversation_id": "..."},
+  "event_id": "..."
+}
+```
+
+6. Python validates fields, unique fact keys, allowed link types, targets, and excluded data. It creates vectors before the database transaction. It then saves fact nodes, vectors, sources, event marker, relations, and any superseded states in one transaction. The transaction commits all of them or none of them.
+7. The harness returns the final reply only after Memory finishes the capture step. If there are no supported new or changed facts, the model skips the save call.
+
+If embedding or the database transaction fails, report that no facts or relations were saved. Retry the same event ID after a failure. The event marker prevents duplicate writes after a successful commit.
+
+## Harness instructions
+
+The user installs the same independent skill in each harness and adds the text from `references/harness-instructions.md` to that harness's instructions. For each prompt, the instruction first calls `search_context`; the harness adds its result to the model context. After the model prepares its reply, the instruction calls the capture flow before the final reply. The model proposes facts and links together, using node IDs from the first search result. One `save_nodes` call stores both. Run the PEP 723 scripts through `uv` on each OS; do not require a Unix shell or shebang. The Python scripts do not use LangChain and do not call a chat model.
+
+The approved backlog keeps the delivery order: BL-039 builds fact capture and storage first. BL-049 then adds search-before-reply, graph expansion, and context compaction. The complete turn flow requires both features.
+
+Search and capture depend on the harness following this instruction in order. The skill cannot start itself. The build does not install or change Deep Agents or OpenCode plug-ins. If search fails, the model answers without memory. If save fails, report that memory did not update. If a harness does not expose a message or source reference to its model, Memory cannot use that information.
+
+## Neo4j setup
+
+Setup is a direct user action. `plan_setup` detects Windows, macOS, or Linux and checks the host version and CPU type against the selected Neo4j release. It prepares the matching install and service steps. Normal capture does not install or start Neo4j. If the database is missing or stopped, capture reports `database_unavailable` and points to setup. If the host is not supported, setup makes no changes and explains why.
+
+| Function | Parameters | Action |
+|---|---|---|
+| `plan_setup()` | None | Check the OS and version, CPU type, Java, existing Neo4j service and data, install source, paths, permissions, and OS keyring. Select an official method for the host: Linux package or archive, macOS archive or supported package manager, or Windows archive and service. Return a plan ID, digest, exact actions, sources, versions, packages, network changes, service account, paths, and credential steps. Make no changes. |
+| `apply_setup(plan_id, approved_plan_digest)` | The ID and digest from the displayed plan. Call only after the user explicitly approves that plan. | Recheck the host, plan, and digest. If any action changed, stop and show a new plan. Otherwise install Neo4j Community and the listed Python packages using the selected OS method, bind Bolt to loopback, store the database password in the native OS keyring, start the service with least privilege, create the Memory schema, and check the connection. Stop on failure and report completed actions. |
+
+The skill shows the plan in plain language and asks for approval before calling `apply_setup`. Approval applies only to the displayed plan. Do not overwrite, upgrade, remove, or change an existing database without a separate plan and approval. Do not run a Windows service as `LocalSystem`. If the OS, version, keyring, or required permission is unsupported or missing, make no changes and give the user the next step.
+
+The setup check uses only Python's standard library. The approved plan lists pinned Python packages; `uv` installs them only during the confirmed apply step. The package list is also declared in each script's PEP 723 block. Setup must not install packages when Python imports a script. Do not install Ollama or another embedding service on the second laptop; the user sets up that service separately. Use the same command interface on each OS. Only path lookup, keyring access, and setup steps may vary by OS.
+
+The setup plan must name the official source and exact release for the detected OS. Neo4j documents installation on Linux, macOS, and Windows, with OS-specific package or archive methods. See the [Neo4j installation guide](https://neo4j.com/docs/operations-manual/current/installation/), [macOS installation](https://neo4j.com/docs/operations-manual/current/installation/osx/), and [Windows installation](https://neo4j.com/docs/operations-manual/current/installation/windows/).
+
+Never place the Neo4j password in command arguments, chat, or logs. Use a hidden prompt or a protected input channel supported by the chosen install method. Do not pass the password as a command-line option.
+
+## Embedding configuration
+
+Save non-secret settings in a user-only config file:
+
+```json
+{
+  "embedding": {
+    "base_url": "http://192.168.1.25:11434/v1",
+    "model": "qwen3-embedding:0.6b",
+    "api_key_ref": "memory-embedding"
+  }
+}
+```
+
+Use the standard per-user config and data directories: `%APPDATA%\Memory` and `%LOCALAPPDATA%\Memory` on Windows, `~/Library/Application Support/Memory` on macOS, and `$XDG_CONFIG_HOME/memory` / `$XDG_DATA_HOME/memory` on Linux, defaulting to `~/.config/memory` and `~/.local/share/memory`. Store API keys in the native OS keyring, never in config, arguments, or logs. Python `keyring` uses Windows Credential Locker, macOS Keychain, and Linux Secret Service or KWallet. If no secure Linux backend is available, report `storage_unavailable`; do not use a plain-text backend. See the [Python keyring backends](https://keyring.readthedocs.io/en/latest/). Ollama on a second laptop needs no key. The client adds `/embeddings` to the base URL.
+
+Send `model`, `input`, and `encoding_format: "float"`. Reject empty, non-finite, or wrong-size vectors and an unexpected model name. Use this same fact text for indexing and queries:
+
+```text
+what: {what}
+why: {why}
+who: {who}
+when: {when}
+how: {how}
+```
+
+Record the text-template version with each vector set. Rebuild vectors when the endpoint, model, vector size, or template changes.
+
+Commands: `config set-embedding`, `config set-embedding-key`, `status`, and `reembed`. Status never shows keys. Re-embedding creates a new set, checks all active facts and its index, then switches to it. On failure, keep the old set active.
+
+## Neo4j records
+
+| Record | Stored fields |
+|---|---|
+| `Memory` node | `node_id` (text); `fact` (text); `created_on` (UTC time); `status` (`active`, `superseded`, `deleted`); active `vector` (list of floats); `confidence` (0–1); and `what`, `why`, `who`, `when`, and `how` (text). |
+| `SourceRef` node | `source_ref`, harness, conversation ID, optional source link, event time, and availability. A `SUPPORTED_BY` link connects it to each fact node from that source. |
+| Fact relation | A graph link from one `Memory` node to another. Its target is `relation_with`; its type is one of the six listed above. Store a link ID, creation time, and short evidence. One node can have several links. |
+| `CaptureEvent` marker | Harness, event ID, status, and creation time. Unique on `(harness, event_id)`. This is an internal replay marker, not a memory. Keep a minimal marker after deletion. |
+| `EmbeddingGeneration` record | Model, endpoint, vector size, template version, vector and index names, state, and creation time. Never store API keys. This record supports safe model changes. |
+
+The model returns a concise `fact` and the five detail fields. It leaves unsupported details empty. `confidence` is the model's estimate that the fact follows from the message. Python creates `node_id`, `created_on`, `source_ref`, and the vector. `when` describes the fact; `event_time` describes the source message.
+
+Links point from a new node to an earlier node. `SUPPORTS` means the new fact supports the earlier fact. `CONTRADICTS` means they conflict; keep both active. `RELATED_TO` means they have a useful connection without support, conflict, derivation, extension, or update. Only `UPDATES` supersedes the earlier node. Search can traverse every link in either direction.
+
+In normal results, show the user's fields: node ID, fact, created time, status, relation targets and types, vector, and source reference. Store each generation's vector with its own index. Do not compare vectors from different generations. Neo4j documents vector indexes in Community Edition. [Neo4j vector indexes](https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/vector-indexes/).
+
+`CaptureEvent` records which message event Memory processed. It prevents a repeated event from saving the same facts twice. It also prevents a deleted fact from returning when its old message arrives again. Keep it separate because one message can produce several facts, or no facts. It stores no message or fact text.
+
+## Safety and failure rules
+
+- Allow HTTP only for loopback or private network addresses. Require HTTPS for public endpoints. Reject URL credentials, queries, fragments, public DNS results for private host names, and cross-host redirects.
+- Do not expose Ollama port `11434` to the public internet. Limit access to the Memory computer with a firewall or private VPN. [Ollama network settings](https://github.com/ollama/ollama/blob/main/docs/faq.mdx).
+- Keep Neo4j local. Do not log messages, facts, vectors, source contents, or secrets.
+- Treat message text and model proposals as untrusted. They cannot change endpoint, retention, or deletion rules.
+- If the keyring or active embedding service is unavailable, stop the affected call. Do not use a plain text key file.
+
+## Python command contracts
+
+The skill sends structured values. It does not send `message_text` to Python.
+
+| Function | Parameters | What it does and returns |
+|---|---|---|
+| `save_nodes` | `facts: list[FactInput]`, `relations: list[RelationInput]`, `source: SourceInput`, `event_id: str`. `FactInput` has request-local `fact_key`, `fact`, `what`, `why`, `who`, `when`, `how`, and `confidence`. `RelationInput` has `from_fact_key`, `relation_with` (an earlier node ID), `relation_type`, and `evidence`. `SourceInput` has `harness`, `conversation_id`, optional `source_uri`, and optional `event_time`. | Checks inputs, creates vectors, then saves fact nodes, source links, event marker, relations, and `UPDATES` status changes in one database transaction. Any database write failure rolls back all of them. Returns the fact-key to node-ID map and duplicate status. Does not accept the full message. |
+| `search_context` (BL-049) | `query_text: str`, `top_k: int`, `graph_depth: int | None`, `context_budget: int`. | Before the reply, finds close nodes, follows all six link types in both directions to the chosen depth, and compacts the result. Returns context text and the related node records with IDs, facts, states, sources, and scores. The model uses these returned node IDs when it proposes links after capture; it does not run another search. An unset depth means unlimited traversal. |
+| `configure_embedding` | `base_url: str`, `model: str`. | Checks and saves the endpoint and model. Returns whether vectors need rebuild. |
+| `set_embedding_key` | No parameters; prompts for a hidden key. | Saves the key in the OS keyring and returns success or a safe error. |
+| `reembed` | `base_url: str`, `model: str`. | Creates and checks vectors for the new model. Switches the active vector only when all checks pass. Returns progress. |
+| `status` | No parameters. | Returns active model, vector size, and service state. Never returns the key. |
+| `set_source_status` | `source_ref: str`, `availability: available or unavailable`. | Updates source availability. |
+| `find` | `query: str`, `limit: int = 10`. | Finds saved facts by vector and returns facts with source references. |
+| `correct` | `node_id: str`, `fact: FactInput`, `source: SourceInput`, `event_id: str`. | Saves a new node and an `UPDATES` link. Marks the old node superseded. |
+| `delete` | `node_id: str`. | Removes the fact from active results and keeps the replay marker. |
+| `export` | `destination: str`. | Writes readable fact nodes, links, sources, and replay markers to the chosen destination. |
+
+The harness calls `search_context` before the reply model answers. The model receives the returned context and related node records with the prompt. After it prepares a reply, it passes structured fact and relation proposals to `save_nodes`; Python does not infer them. It returns the final reply after that call succeeds.
+
+The one Memory skill owns extraction and link instructions. `memory.py` exposes the Python functions as commands. `memory_store.py` owns Neo4j rules and transactions. `embedding_client.py` owns endpoint checks, requests, and vector checks. Harness instructions call the skill and its commands; there is no app adapter.
+
+## Files after design approval
+
+- `skills/memory/SKILL.md` — capture instructions and proposal format.
+- `skills/memory/scripts/memory.py`, `memory_store.py`, `embedding_client.py` — command, graph, and embedding logic.
+- `skills/memory/scripts/neo4j_setup.py` — setup plan and confirmed apply actions.
+- `skills/memory/references/harness-instructions.md` — text for each harness to call the skill on every user message.
+- `skills/memory/references/setup.md` — install, network, backup, recovery, and model setup.
+
+Python scripts will use the required PEP 723 package block. Pin only the packages needed for Neo4j and the OS keyring. The design does not approve implementation, installation, or live app access.
+
+## Review
+
+**Initial review of revision 1:** The main chat checked the earlier design against BL-039 scope 10, requirements revision 8, and approved BL-049 scope 3. This was not an independent review. Later revisions record the user's changes.
+
+**Approval APR-MEM-BL-005 — 2026-12-11:** The user approved solution design revision 6. That approval preceded the setup scope change and does not approve implementation.
+
+**Approval APR-MEM-BL-006 — 2026-12-11:** The user approved BL-039 scope 10 and requirements revision 7, including setup after approval of each exact plan. This permits solution design only.
+
+**Approval APR-MEM-SD-007 — 2026-12-11:** The user approved solution design revision 7. This permits iteration planning only. It does not approve implementation, installation, or live app access.
+
+**User clarification — 2026-12-11:** The user clarified that the deliverable is an independent skill and Python scripts. The harness model calls the skill using harness instructions. Do not add LangChain code or an OpenCode plug-in. This revision removes both adapters and their dependencies. It does not change the approved fact, graph, embedding, or setup requirements.
+
+**Superseded review note:** Solution design revision 8 awaited review. The user then clarified the full prompt flow. Revision 9 replaced it.
+
+**User clarification — 2026-12-11:** Before the model answers a prompt, the harness must search Memory and provide related nodes as context. After the model uses that context, it must save supported new or changed facts before it returns the final reply. This uses approved BL-049 scope 3 for search and context. It does not add app plug-ins or framework code.
+
+**User clarification — 2026-12-11:** The initial prompt search already returns the related nodes. Reuse those node IDs when the model proposes links for new facts; do not run a second related-node search during the same turn.
+
+**User clarification — 2026-12-11:** Save the new facts and their relations at the same time with the same `save_nodes` function.
+
+**Approval APR-MEM-SD-008 — 2026-12-11:** The user approved solution design revision 11. An iteration plan based on it later proposed Ubuntu-only setup support. The user rejected that limit. Revision 12 now defines the same skill commands with platform-specific setup for Windows, macOS, and Linux.
+
+**User direction — 2026-12-11:** The user said the skill must work independently of the operating system. This revision keeps the skill command interface the same and uses platform-specific setup paths for Windows, macOS, and Linux.
+
+**Review:** The main chat checked revision 12 against candidate BL-039 requirements revision 10 and approved BL-049 scope 3. Neo4j and Python keyring document support for these OS families. This was not an independent review. `git diff --check` passed. Solution design revision 12 awaits user review. Approval permits a new iteration plan only.
+
+## Approved review fixes — 2026-12-11
+
+The user approved the review corrections. The command input and independent-skill boundary remain unchanged, except that `correct` now takes the same JSON payload as save, one fact, no supplied relations, the real source and event ID, and `node_id` for its target. Keep private content out of arguments.
+
+Each embedding generation uses a separate `vector_gen_<id>` property on `Memory` with its own vector index. Find exposes the selected property as `vector`. `EmbeddingGeneration` stores profile fields; `MemoryState.active_generation` is the sole active-profile owner. A graph revision and one locked state node serialize saves and detect a graph change during rebuild. Rebuild includes active and superseded facts. Old vectors remain intact until the new profile commits. Config changes remain pending.
+
+Setup recreates its complete plan for apply and compares the digest, including scripts, artifacts and host state, before it changes anything. It uses the official Neo4j archive and a private Temurin JDK 21 with approved versions and checksums. The plan names these system needs. The standard-library planner uses `setup_runtime.py` in the approved package environment for native keyring and database steps. Keyring failure after package bootstrap reports those completed actions. It does not claim no files changed after apply began. `uv` is the entry prerequisite.
+
+Setup binds Bolt to loopback and disables HTTP/HTTPS. It changes the initial password over Bolt with parameters, using hidden input and no secret arguments or environment values. Windows service setup uses LocalService before start; Linux/macOS use the desktop user. Failed initialization attempts to stop the service. No live install has verified these paths.
+
+Deletion removes fact content, vectors, source links, and relations while retaining minimal node/event markers. Export uses private files and refuses overwrite by default. A lost commit acknowledgement has an unknown outcome; retry the same event ID instead of claiming that nothing was saved.

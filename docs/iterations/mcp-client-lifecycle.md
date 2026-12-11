@@ -497,6 +497,8 @@ The main chat performed the checks and reviews below. They were not independent.
 
 The review surrogate accepted local verification of `8433bfa` against `ea65b26`. The feature checkout is clean. The earlier remote head remains `f6fdc96`. The user changed delivery to manual local merge and will handle any push. The local branch `codex/mcp-client` is ready for the user to merge into local `main`.
 
+**Merged into local `main` — 2026-12-11:** The main chat verified that the user merged `codex/bl-053-mcp-client` (tip `6310e1f`, the keyring read-failure fix) into local `main` at merge commit `f710d5b`; `git merge-base --is-ancestor 6310e1f main` confirms the commit is in `main`. `origin/main` was still at `a1e7502` at the last fetch, so the push to the remote remains the user’s task. BL-053 is Done in the backlog at revision 246.
+
 ### Completion summary and inventory
 
 The feature adds a fallback that lists configured MCP servers, finds tools on one server, and calls one selected tool. It prefers tools the app provides. The fallback supports Streamable HTTP and stdio and obtains credentials from the app or an approved external sign-in provider.
