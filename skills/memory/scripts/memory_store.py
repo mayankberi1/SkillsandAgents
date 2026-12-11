@@ -1,0 +1,478 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""Validated graph records and atomic writes. The caller supplies the driver."""
+
+from __future__ import annotations
+
+import math
+import re
+import uuid
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from memory_common import MemoryError, write_json
+
+LINK_TYPES = {"DERIVES", "EXTENDS", "UPDATES", "SUPPORTS", "CONTRADICTS", "RELATED_TO"}
+EXCLUDED_PATTERNS = [
+    re.compile(r"\b(password|passwd|token|api[_ -]?key|secret)\b[:\s=]", re.IGNORECASE),
+    re.compile(r"\b(?:\d[ -]?){13,19}\b"),
+    re.compile(r"\b(?:sk-[\w-]{12,}|gh[pousr]_[\w]{12,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b"),
+    re.compile(r"-----BEGIN .*PRIVATE KEY-----"),
+]
+StoreError = MemoryError
+
+
+@dataclass
+class FactInput:
+    fact_key: str
+    fact: str
+    what: str = ""
+    why: str = ""
+    who: str = ""
+    when: str = ""
+    how: str = ""
+    confidence: float = 0.5
+
+
+@dataclass
+class RelationInput:
+    from_fact_key: str
+    relation_with: str
+    relation_type: str
+    evidence: str = ""
+
+
+@dataclass
+class SourceInput:
+    harness: str
+    conversation_id: str
+    source_uri: str = ""
+    event_time: str = ""
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def check_text(value: str, *, required: bool = False, limit: int = 2000) -> None:
+    if (
+        not isinstance(value, str)
+        or len(value) > limit
+        or (required and not value.strip())
+    ):
+        raise StoreError(
+            "invalid_input: a text field is missing, too long, or has the wrong type."
+        )
+    if any(pattern.search(value) for pattern in EXCLUDED_PATTERNS):
+        raise StoreError(
+            "excluded_data: a field may contain a secret or payment number."
+        )
+
+
+def validate_fact(fact: FactInput) -> None:
+    for key, value in asdict(fact).items():
+        if key == "confidence":
+            if (
+                type(value) not in (int, float)
+                or not math.isfinite(value)
+                or not 0 <= value <= 1
+            ):
+                raise StoreError(
+                    "invalid_input: confidence must be a finite number from 0 to 1."
+                )
+        else:
+            check_text(value, required=key in {"fact_key", "fact"}, limit=2000)
+
+
+def validate_relations(relations: list[RelationInput], fact_keys: set[str]) -> None:
+    seen = set()
+    for relation in relations:
+        for key, value in asdict(relation).items():
+            check_text(value, required=key != "evidence")
+        if (
+            relation.relation_type not in LINK_TYPES
+            or relation.from_fact_key not in fact_keys
+        ):
+            raise StoreError("invalid_relation: unknown fact key or relation type.")
+        pair = (relation.from_fact_key, relation.relation_with)
+        if pair in seen:
+            raise StoreError("invalid_relation: duplicate relation pair.")
+        seen.add(pair)
+
+
+def validate_capture(facts, relations, source, event_id) -> None:
+    if not facts or len(facts) > 100 or len(relations) > 1000:
+        raise StoreError(
+            "invalid_input: provide 1 to 100 facts and at most 1000 relations."
+        )
+    for fact in facts:
+        validate_fact(fact)
+    keys = {fact.fact_key for fact in facts}
+    if len(keys) != len(facts):
+        raise StoreError("invalid_input: fact keys must be unique.")
+    validate_relations(relations, keys)
+    for key, value in asdict(source).items():
+        check_text(value, required=key in {"harness", "conversation_id"})
+    check_text(event_id, required=True)
+    if source.source_uri:
+        from urllib.parse import urlsplit
+
+        uri = urlsplit(source.source_uri)
+        if (
+            uri.username is not None
+            or uri.password is not None
+            or uri.query
+            or uri.fragment
+        ):
+            raise StoreError(
+                "excluded_data: source links must not contain credentials or query data."
+            )
+    if source.event_time:
+        try:
+            if datetime.fromisoformat(source.event_time).tzinfo is None:
+                raise ValueError
+        except ValueError as exc:
+            raise StoreError(
+                "invalid_input: event_time needs a date, time, and time zone."
+            ) from exc
+
+
+def vector_property(generation: str) -> str:
+    if not isinstance(generation, str) or not re.fullmatch(
+        r"gen_[a-f0-9]{32}", generation
+    ):
+        raise StoreError("invalid_generation: use a generated vector-set ID.")
+    return "vector_" + generation
+
+
+def _lock(tx) -> dict:
+    return dict(
+        tx.run(
+            "MERGE (s:MemoryState {id: 'memory'}) "
+            "ON CREATE SET s.revision = 0 "
+            "SET s.revision = s.revision + 1 RETURN properties(s) AS state"
+        ).single()["state"]
+    )
+
+
+class MemoryStore:
+    def __init__(self, driver) -> None:
+        self._driver = driver
+
+    def close(self) -> None:
+        self._driver.close()
+
+    def _session(self):
+        return self._driver.session()
+
+    def ensure_schema(self) -> None:
+        with self._session() as session:
+            for label, field in (
+                ("Memory", "node_id"),
+                ("MemoryState", "id"),
+                ("EmbeddingGeneration", "generation"),
+                ("SourceRef", "source_ref"),
+            ):
+                session.run(
+                    f"CREATE CONSTRAINT IF NOT EXISTS FOR (n:{label}) REQUIRE n.{field} IS UNIQUE"
+                ).consume()
+            session.run(
+                "CREATE CONSTRAINT IF NOT EXISTS FOR (e:CaptureEvent) "
+                "REQUIRE (e.harness, e.event_id) IS UNIQUE"
+            ).consume()
+
+    def ensure_vector_index(self, generation: str, size: int) -> None:
+        prop = vector_property(generation)
+        if type(size) is not int or not 1 <= size <= 4096:
+            raise StoreError("invalid_vector: unsupported vector size.")
+        name = "memory_" + generation
+        with self._session() as session:
+            session.run(
+                f"CREATE VECTOR INDEX {name} IF NOT EXISTS FOR (n:Memory) ON (n.{prop}) "
+                "OPTIONS {indexConfig: {`vector.dimensions`: $size, `vector.similarity_function`: 'cosine'}}",
+                size=size,
+            ).consume()
+            row = session.run(
+                "SHOW INDEXES YIELD name, type, labelsOrTypes, properties, options "
+                "WHERE name = $name RETURN type, labelsOrTypes, properties, options",
+                name=name,
+            ).single()
+            if (
+                not row
+                or row["type"] != "VECTOR"
+                or row["labelsOrTypes"] != ["Memory"]
+                or row["properties"] != [prop]
+                or row["options"]["indexConfig"].get("vector.dimensions") != size
+            ):
+                raise StoreError(
+                    "invalid_index: the existing vector index does not match this profile."
+                )
+            session.run("CALL db.awaitIndex($name, 120)", name=name).consume()
+
+    def profile(self, fallback: dict | None = None) -> dict:
+        with self._session() as session:
+            row = session.run(
+                "MATCH (s:MemoryState {id: 'memory'}) "
+                "MATCH (g:EmbeddingGeneration {generation: s.active_generation}) "
+                "RETURN properties(g) AS profile"
+            ).single()
+        profile = dict(row["profile"]) if row else dict(fallback or {})
+        if not profile:
+            raise StoreError("embedding_unconfigured: set an endpoint and model.")
+        vector_property(profile.get("generation"))
+        return profile
+
+    def save_nodes(self, facts, relations, source, event_id, vectors, profile) -> dict:
+        validate_capture(facts, relations, source, event_id)
+        from embedding_client import _check_vector
+
+        if set(vectors) != {fact.fact_key for fact in facts}:
+            raise StoreError("invalid_vector: each fact needs exactly one vector.")
+        if any(len(_check_vector(v)) != profile["size"] for v in vectors.values()):
+            raise StoreError("invalid_vector: vector size does not match the profile.")
+        prop = vector_property(profile["generation"])
+
+        def save(tx):
+            state = _lock(tx)
+            existing = tx.run(
+                "MATCH (e:CaptureEvent {harness: $harness, event_id: $event_id}) "
+                "RETURN e.fact_ids AS fact_ids",
+                harness=source.harness,
+                event_id=event_id,
+            ).single()
+            if existing:
+                return {"status": "duplicate", "fact_ids": {}}
+            if (
+                state.get("active_generation", profile["generation"])
+                != profile["generation"]
+            ):
+                raise StoreError(
+                    "profile_changed: retry with the active embedding model."
+                )
+            for relation in relations:
+                row = tx.run(
+                    "MATCH (n:Memory {node_id: $id}) RETURN n.status AS status",
+                    id=relation.relation_with,
+                ).single()
+                if not row or row["status"] not in {"active", "superseded"}:
+                    raise StoreError("invalid_relation: target is missing or deleted.")
+            stored = tx.run(
+                "MATCH (g:EmbeddingGeneration {generation: $generation}) RETURN properties(g) AS profile",
+                generation=profile["generation"],
+            ).single()
+            if stored and any(
+                stored["profile"].get(key) != profile.get(key)
+                for key in (
+                    "base_url",
+                    "model",
+                    "size",
+                    "template_version",
+                    "api_key_ref",
+                )
+            ):
+                raise StoreError(
+                    "profile_changed: embedding metadata differs; rebuild before saving."
+                )
+            tx.run(
+                "MERGE (g:EmbeddingGeneration {generation: $generation}) SET g += $profile",
+                generation=profile["generation"],
+                profile=profile,
+            ).consume()
+            ids = {}
+            for fact in facts:
+                node_id = str(uuid.uuid4())
+                ids[fact.fact_key] = node_id
+                values = asdict(fact)
+                values.pop("fact_key")
+                values.update(node_id=node_id, created_on=_now(), status="active")
+                values[prop] = vectors[fact.fact_key]
+                tx.run("CREATE (n:Memory) SET n = $values", values=values).consume()
+                source_values = asdict(source)
+                source_values.update(
+                    source_ref=str(uuid.uuid4()),
+                    created_on=_now(),
+                    availability="available",
+                )
+                tx.run(
+                    "MATCH (n:Memory {node_id: $id}) CREATE (s:SourceRef) SET s = $source "
+                    "CREATE (n)-[:SUPPORTED_BY]->(s)",
+                    id=node_id,
+                    source=source_values,
+                ).consume()
+            for relation in relations:
+                row = tx.run(
+                    f"MATCH (a:Memory {{node_id: $new}}), (b:Memory {{node_id: $old}}) "
+                    f"CREATE (a)-[r:{relation.relation_type}]->(b) "
+                    "SET r.link_id = $link_id, r.evidence = $evidence, r.created_on = $created "
+                    "FOREACH (_ IN CASE WHEN $updates THEN [1] ELSE [] END | SET b.status = 'superseded') "
+                    "RETURN r.link_id AS id",
+                    new=ids[relation.from_fact_key],
+                    old=relation.relation_with,
+                    link_id=str(uuid.uuid4()),
+                    evidence=relation.evidence,
+                    created=_now(),
+                    updates=relation.relation_type == "UPDATES",
+                ).single()
+                if not row:
+                    raise StoreError("invalid_relation: target changed during save.")
+            tx.run(
+                "CREATE (e:CaptureEvent {harness: $harness, event_id: $event, status: 'saved', "
+                "created_on: $created})",
+                harness=source.harness,
+                event=event_id,
+                created=_now(),
+            ).consume()
+            tx.run(
+                "MATCH (s:MemoryState {id: 'memory'}) SET s.active_generation = $generation",
+                generation=profile["generation"],
+            ).consume()
+            return {"status": "saved", "fact_ids": ids}
+
+        with self._session() as session:
+            return session.execute_write(save)
+
+    def snapshot(self) -> tuple[int, list[dict]]:
+        def read(tx):
+            state = tx.run(
+                "MATCH (s:MemoryState {id: 'memory'}) RETURN s.revision AS revision"
+            ).single()
+            rows = tx.run(
+                "MATCH (n:Memory) WHERE n.status <> 'deleted' RETURN properties(n) AS node"
+            )
+            return (
+                state["revision"] if state else 0,
+                [dict(row["node"]) for row in rows],
+            )
+
+        with self._session() as session:
+            return session.execute_read(read)
+
+    def replace_vectors(
+        self, revision: int, rows: list[dict], vectors: list[list[float]], profile: dict
+    ) -> None:
+        from embedding_client import _check_vector
+
+        if len(rows) != len(vectors) or any(
+            len(_check_vector(v)) != profile["size"] for v in vectors
+        ):
+            raise StoreError("invalid_vector: incomplete new vector set.")
+        prop = vector_property(profile["generation"])
+
+        def replace(tx):
+            state = _lock(tx)
+            if state["revision"] != revision + 1:
+                raise StoreError(
+                    "memory_changed: retry the rebuild; old vectors remain active."
+                )
+            for row, vector in zip(rows, vectors, strict=True):
+                result = tx.run(
+                    f"MATCH (n:Memory {{node_id: $id}}) WHERE n.status <> 'deleted' "
+                    f"SET n.{prop} = $vector RETURN n.node_id AS id",
+                    id=row["node_id"],
+                    vector=vector,
+                ).single()
+                if not result:
+                    raise StoreError("memory_changed: retry the rebuild.")
+            tx.run(
+                "CREATE (g:EmbeddingGeneration) SET g = $profile", profile=profile
+            ).consume()
+            tx.run(
+                "MATCH (s:MemoryState {id: 'memory'}) SET s.active_generation = $generation",
+                generation=profile["generation"],
+            ).consume()
+
+        with self._session() as session:
+            session.execute_write(replace)
+
+    def find(self, query_vector, limit: int, generation: str) -> list[dict]:
+        vector_property(generation)
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise StoreError("invalid_input: limit must be from 1 to 1000.")
+        with self._session() as session:
+            rows = session.run(
+                "CALL db.index.vector.queryNodes($index, $limit, $vector) YIELD node, score "
+                "WHERE node.status = 'active' "
+                "OPTIONAL MATCH (node)-[:SUPPORTED_BY]->(s:SourceRef) "
+                "WITH node, score, collect(DISTINCT properties(s)) AS sources "
+                "OPTIONAL MATCH (node)-[r]->(other:Memory) WHERE other.status <> 'deleted' "
+                "RETURN properties(node) AS node, score, sources, "
+                "[link IN collect({relation_with: other.node_id, relation_type: type(r), evidence: r.evidence}) "
+                "WHERE link.relation_with IS NOT NULL] AS relations ORDER BY score DESC",
+                index="memory_" + generation,
+                limit=limit,
+                vector=query_vector,
+            )
+            return [
+                {
+                    **dict(row["node"]),
+                    "vector": row["node"].get(vector_property(generation)),
+                    "score": row["score"],
+                    "sources": row["sources"],
+                    "relations": row["relations"],
+                }
+                for row in rows
+            ]
+
+    def delete(self, node_id: str) -> None:
+        check_text(node_id, required=True)
+
+        def remove(tx):
+            _lock(tx)
+            row = tx.run(
+                "MATCH (n:Memory {node_id: $id}) SET n = {node_id: $id, status: 'deleted'} "
+                "WITH n OPTIONAL MATCH (n)-[r]-() DELETE r RETURN DISTINCT n.node_id AS id",
+                id=node_id,
+            ).single()
+            if not row:
+                raise StoreError("not_found: no such memory node.")
+            tx.run(
+                "MATCH (s:SourceRef) WHERE NOT EXISTS { MATCH (:Memory)-[:SUPPORTED_BY]->(s) } "
+                "DELETE s"
+            ).consume()
+
+        with self._session() as session:
+            session.execute_write(remove)
+
+    def set_source_availability(self, source_ref: str, availability: str) -> None:
+        check_text(source_ref, required=True)
+        if availability not in {"available", "unavailable"}:
+            raise StoreError("invalid_input: unknown source state.")
+
+        def update(tx):
+            _lock(tx)
+            row = tx.run(
+                "MATCH (s:SourceRef {source_ref: $id}) SET s.availability = $availability "
+                "RETURN s.source_ref AS id",
+                id=source_ref,
+                availability=availability,
+            ).single()
+            if not row:
+                raise StoreError("not_found: no such source.")
+
+        with self._session() as session:
+            session.execute_write(update)
+
+    def export(self, destination: str, *, overwrite: bool = False) -> int:
+        def read(tx):
+            result = {}
+            queries = {
+                "nodes": "MATCH (n:Memory) WHERE n.status <> 'deleted' RETURN properties(n) AS item",
+                "links": "MATCH (a:Memory)-[r]->(b:Memory) WHERE a.status <> 'deleted' AND b.status <> 'deleted' "
+                "RETURN {from_node: a.node_id, to_node: b.node_id, type: type(r), data: properties(r)} AS item",
+                "sources": "MATCH (n:Memory)-[:SUPPORTED_BY]->(s:SourceRef) WHERE n.status <> 'deleted' "
+                "RETURN {node_id: n.node_id, source: properties(s)} AS item",
+                "markers": "MATCH (e:CaptureEvent) RETURN properties(e) AS item",
+                "generations": "MATCH (g:EmbeddingGeneration) RETURN properties(g) AS item",
+                "state": "MATCH (s:MemoryState) RETURN properties(s) AS item",
+            }
+            for key, query in queries.items():
+                result[key] = [dict(row["item"]) for row in tx.run(query)]
+            return result
+
+        with self._session() as session:
+            result = session.execute_read(read)
+        write_json(Path(destination), result, overwrite=overwrite)
+        return len(result["nodes"])

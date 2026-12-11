@@ -1,0 +1,784 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pytest==9.0.2"]
+# ///
+"""Isolated regression checks. No installed skill, live graph, or network needed."""
+
+import copy
+import io
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import embedding_client as embedding
+import memory
+import memory_common as common
+import memory_store as graph
+import neo4j_setup as setup
+
+GEN = "gen_" + "a" * 32
+PROFILE = {
+    "generation": GEN,
+    "base_url": "https://api.example/v1",
+    "model": "test",
+    "size": 2,
+    "template_version": 1,
+    "api_key_ref": "",
+}
+SOURCE = graph.SourceInput("test", "chat")
+FACT = graph.FactInput(
+    "f1", "The project uses a graph.", what="The project uses a graph."
+)
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def denied(*args, **kwargs):
+        raise AssertionError("Tests must not use a live network or database.")
+
+    monkeypatch.setattr(embedding.socket, "getaddrinfo", denied)
+    monkeypatch.setattr(embedding.socket, "create_connection", denied)
+    monkeypatch.setattr(setup.urllib.request, "urlopen", denied)
+
+
+@pytest.mark.parametrize(
+    "url,address",
+    [
+        ("http://127.0.0.1/v1", "127.0.0.1"),
+        ("http://192.168.1.2/v1", "192.168.1.2"),
+        ("http://[::1]/v1", "::1"),
+        ("http://[fd00::1]/v1", "fd00::1"),
+        ("https://api.example/v1", "1.1.1.1"),
+    ],
+)
+def test_allowed_endpoints(monkeypatch, url, address):
+    monkeypatch.setattr(embedding, "_addresses", lambda *args: [address])
+    assert embedding.check_base_url(url).endswith("/embeddings")
+
+
+@pytest.mark.parametrize(
+    "url,address",
+    [
+        ("http://public.example/v1", "1.1.1.1"),
+        ("http://169.254.169.254/v1", "169.254.169.254"),
+        ("http://0.0.0.0/v1", "0.0.0.0"),
+        ("https://host.local/v1", "1.1.1.1"),
+        ("ftp://127.0.0.1/v1", "127.0.0.1"),
+        ("https://user:pass@host/v1", "1.1.1.1"),
+        ("https://host/v1?q=a", "1.1.1.1"),
+        ("https://host/v1#x", "1.1.1.1"),
+        ("https://host:bad/v1", "1.1.1.1"),
+        ("https://host/\n", "1.1.1.1"),
+    ],
+)
+def test_rejected_endpoints(monkeypatch, url, address):
+    monkeypatch.setattr(embedding, "_addresses", lambda *args: [address])
+    with pytest.raises(embedding.EmbeddingError):
+        embedding.check_base_url(url)
+
+
+def test_mixed_dns_rejected(monkeypatch):
+    monkeypatch.setattr(
+        embedding, "_addresses", lambda *args: ["192.168.1.2", "1.1.1.1"]
+    )
+    with pytest.raises(embedding.EmbeddingError):
+        embedding.check_base_url("http://host.local/v1")
+
+
+@pytest.mark.parametrize(
+    "vector", [[], [float("nan")], [float("inf")], [True], ["1"], None]
+)
+def test_bad_vectors(vector):
+    with pytest.raises(embedding.EmbeddingError):
+        embedding._check_vector(vector)
+
+
+def test_fact_template():
+    assert embedding.fact_text({"what": "a"}) == "what: a\nwhy: \nwho: \nwhen: \nhow: "
+    assert embedding._check_vector([1, 0.5]) == [1.0, 0.5]
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("fact", "password: abc"),
+        ("why", "sk-abcdefghijklmnop"),
+        ("who", "4111 1111 1111 1111"),
+        ("how", "token=abc"),
+        ("confidence", float("nan")),
+        ("confidence", True),
+        ("confidence", "1"),
+        ("what", 123),
+        ("fact", ""),
+        ("fact_key", "secret: value"),
+    ],
+)
+def test_bad_fact_fields(field, value):
+    fact = copy.copy(FACT)
+    setattr(fact, field, value)
+    with pytest.raises(common.MemoryError):
+        graph.validate_fact(fact)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("harness", "token: abc"),
+        ("conversation_id", ""),
+        ("source_uri", "https://x?a=b"),
+        ("event_time", "2026-12-11"),
+        ("event_time", "token: value"),
+    ],
+)
+def test_bad_sources(field, value):
+    source = copy.copy(SOURCE)
+    setattr(source, field, value)
+    with pytest.raises(common.MemoryError):
+        graph.validate_capture([FACT], [], source, "event")
+
+
+@pytest.mark.parametrize("link_type", sorted(graph.LINK_TYPES))
+def test_six_link_types(link_type):
+    graph.validate_capture(
+        [FACT], [graph.RelationInput("f1", "older", link_type)], SOURCE, "e"
+    )
+
+
+def test_rejected_fact_never_reaches_network(monkeypatch):
+    payload = {
+        "facts": [{"fact_key": "f1", "fact": "Keep this", "what": "password: value"}],
+        "source": {"harness": "test", "conversation_id": "c"},
+        "event_id": "e",
+    }
+    monkeypatch.setattr(memory.sys, "stdin", io.StringIO(json.dumps(payload)))
+    network = Mock(side_effect=AssertionError("must not embed"))
+    monkeypatch.setattr(memory, "_embed", network)
+    with pytest.raises(common.MemoryError):
+        memory.cmd_save_nodes(SimpleNamespace(input=None))
+    network.assert_not_called()
+
+
+class Result(list):
+    def single(self):
+        return self[0] if self else None
+
+    def consume(self):
+        return None
+
+
+class Session:
+    def __init__(self, driver):
+        self.driver = driver
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def execute_write(self, callback):
+        pending = []
+        driver = self.driver
+
+        class Transaction:
+            def run(self, query, **params):
+                pending.append((query, params))
+                if driver.fail_at == len(pending):
+                    raise RuntimeError("injected failure")
+                if "AS state" in query:
+                    return Result([{"state": {"revision": driver.revision + 1}}])
+                if "e.fact_ids" in query:
+                    return Result([{"fact_ids": []}]) if driver.duplicate else Result()
+                if "n.status AS status" in query:
+                    return (
+                        Result([{"status": driver.target}])
+                        if driver.target
+                        else Result()
+                    )
+                if "properties(g) AS profile" in query and driver.stored:
+                    return Result([{"profile": driver.stored}])
+                if "AS id" in query:
+                    return Result([{"id": "id"}])
+                return Result()
+
+        result = callback(Transaction())
+        driver.committed.extend(pending)
+        return result
+
+    def run(self, query, **params):
+        self.driver.outside.append((query, params))
+        if query.startswith("SHOW INDEXES"):
+            return Result(
+                [
+                    {
+                        "type": "VECTOR",
+                        "labelsOrTypes": ["Memory"],
+                        "properties": [graph.vector_property(GEN)],
+                        "options": {"indexConfig": {"vector.dimensions": 2}},
+                    }
+                ]
+            )
+        return Result()
+
+
+class Driver:
+    def __init__(
+        self, *, fail_at=None, target="active", duplicate=False, revision=0, stored=None
+    ):
+        self.fail_at = fail_at
+        self.target = target
+        self.duplicate = duplicate
+        self.revision = revision
+        self.stored = stored
+        self.committed = []
+        self.outside = []
+
+    def session(self):
+        return Session(self)
+
+
+def save(driver, relations=None):
+    return graph.MemoryStore(driver).save_nodes(
+        [FACT], relations or [], SOURCE, "e", {"f1": [1, 0]}, PROFILE
+    )
+
+
+def test_save_uses_one_write_transaction():
+    driver = Driver()
+    assert save(driver)["status"] == "saved"
+    assert not driver.outside
+    assert any("CREATE (e:CaptureEvent" in query for query, _ in driver.committed)
+
+
+@pytest.mark.parametrize("fail_at", range(1, 9))
+def test_save_failure_does_not_commit(fail_at):
+    driver = Driver(fail_at=fail_at)
+    with pytest.raises(RuntimeError):
+        save(driver)
+    assert driver.committed == []
+    assert not driver.outside
+
+
+@pytest.mark.parametrize("target", [None, "deleted"])
+def test_missing_or_deleted_relation_target_rolls_back(target):
+    driver = Driver(target=target)
+    with pytest.raises(common.MemoryError):
+        save(driver, [graph.RelationInput("f1", "older", "UPDATES")])
+    assert driver.committed == []
+
+
+def test_duplicate_event_has_no_fact_writes():
+    driver = Driver(duplicate=True)
+    assert save(driver)["status"] == "duplicate"
+    assert not any("CREATE (n:Memory)" in query for query, _ in driver.committed)
+
+
+def test_only_updates_supersedes():
+    for link_type in graph.LINK_TYPES:
+        driver = Driver()
+        save(driver, [graph.RelationInput("f1", "older", link_type)])
+        params = next(p for q, p in driver.committed if "CREATE (a)-[r:" in q)
+        assert params["updates"] == (link_type == "UPDATES")
+
+
+def test_rebuild_failure_keeps_old_properties():
+    driver = Driver(fail_at=3)
+    with pytest.raises(RuntimeError):
+        graph.MemoryStore(driver).replace_vectors(
+            0, [{"node_id": "old"}], [[1, 0]], PROFILE
+        )
+    assert not driver.committed
+
+
+def test_rebuild_rejects_changed_graph():
+    driver = Driver(revision=4)
+    with pytest.raises(common.MemoryError):
+        graph.MemoryStore(driver).replace_vectors(
+            0, [{"node_id": "old"}], [[1, 0]], PROFILE
+        )
+    assert not driver.committed
+
+
+def test_rebuild_uses_distinct_vector_property():
+    driver = Driver()
+    graph.MemoryStore(driver).replace_vectors(
+        0, [{"node_id": "old"}], [[1, 0]], PROFILE
+    )
+    query = next(q for q, _ in driver.committed if "SET n." in q)
+    assert graph.vector_property(GEN) in query
+    assert "SET n.vector =" not in query
+
+
+def test_index_targets_memory_vector():
+    driver = Driver()
+    graph.MemoryStore(driver).ensure_vector_index(GEN, 2)
+    query = driver.outside[0][0]
+    assert "CREATE VECTOR INDEX" in query
+    assert "(n:Memory)" in query
+    assert "ON (n.vector_gen_" in query
+    assert "db.awaitIndex" in driver.outside[2][0]
+
+
+@pytest.mark.parametrize(
+    "system,expected",
+    [("Windows", "Memory"), ("Darwin", "Memory"), ("Linux", "memory")],
+)
+def test_platform_paths(monkeypatch, system, expected):
+    monkeypatch.setattr(common.platform, "system", lambda: system)
+    assert all(p.name == expected for p in common.host_dirs())
+
+
+def test_private_files_and_no_overwrite(tmp_path):
+    path = tmp_path / "export.json"
+    common.write_json(path, {"a": 1})
+    assert common.read_json(path) == {"a": 1}
+    with pytest.raises(common.MemoryError):
+        common.write_json(path, {"a": 2})
+    assert common.read_json(path) == {"a": 1}
+
+
+def test_plaintext_keyring_rejected(monkeypatch):
+    backend = type(
+        "Plaintext", (), {"__module__": "keyrings.alt.file", "priority": 1}
+    )()
+    monkeypatch.setitem(
+        sys.modules, "keyring", SimpleNamespace(get_keyring=lambda: backend)
+    )
+    with pytest.raises(common.MemoryError, match="storage_unavailable"):
+        common.native_keyring()
+
+
+def test_keyring_read_failure_stops_request(monkeypatch):
+    backend = Mock()
+    backend.get_password.side_effect = RuntimeError("private")
+    monkeypatch.setattr(common, "native_keyring", lambda: backend)
+    with pytest.raises(common.MemoryError, match="storage_unavailable"):
+        common.read_key("key")
+
+
+def test_endpoint_change_is_staged(monkeypatch):
+    original = {"embedding": PROFILE.copy()}
+    monkeypatch.setattr(memory, "load_config", lambda: copy.deepcopy(original))
+    saved = []
+    monkeypatch.setattr(memory, "save_config", saved.append)
+    monkeypatch.setattr(embedding, "check_base_url", lambda url: url)
+    memory.cmd_set_embedding(
+        SimpleNamespace(base_url="https://other.example/v1", model="other")
+    )
+    assert saved[0]["embedding"] == PROFILE
+    assert saved[0]["pending_embedding"]["model"] == "other"
+
+
+def test_json_error_output_has_no_input(monkeypatch, capsys):
+    monkeypatch.setattr(memory.sys, "stdin", io.StringIO("PRIVATE invalid JSON"))
+    assert memory.main(["save_nodes"]) == 1
+    assert "PRIVATE" not in capsys.readouterr().err
+
+
+def fake_plan(monkeypatch, tmp_path):
+    host = {
+        "os": "Linux",
+        "version": "26.04",
+        "cpu": "x86_64",
+        "python": sys.executable,
+        "uv": "/uv",
+        "java": None,
+        "java_version": "",
+        "config_dir": str(tmp_path / "config"),
+        "data_dir": str(tmp_path / "data"),
+        "existing_install": False,
+        "neo4j_on_path": None,
+        "bolt_in_use": False,
+        "http_in_use": False,
+        "user": 1000,
+    }
+    monkeypatch.setattr(setup, "detect_host", lambda: host.copy())
+    monkeypatch.setattr(setup, "_checksum", lambda url: "a" * 64)
+    monkeypatch.setattr(
+        setup, "_java_artifact", lambda host: {"kind": "java", "sha256": "b" * 64}
+    )
+    return host
+
+
+def test_plan_repeatable_across_process_state(monkeypatch, tmp_path):
+    fake_plan(monkeypatch, tmp_path)
+    before = list(tmp_path.iterdir())
+    first, second = setup.plan_setup(), setup.plan_setup()
+    assert first == second
+    assert list(tmp_path.iterdir()) == before
+    assert "_plans" not in vars(setup)
+
+
+def test_setup_changed_host_refuses_before_changes(monkeypatch, tmp_path):
+    host = fake_plan(monkeypatch, tmp_path)
+    plan = setup.plan_setup()
+    host["existing_install"] = True
+    with pytest.raises(common.MemoryError, match="plan_changed"):
+        setup.apply_setup(plan["plan_id"], plan["digest"])
+    assert not list(tmp_path.iterdir())
+
+
+def test_setup_wrong_digest_refuses_before_changes(monkeypatch, tmp_path):
+    fake_plan(monkeypatch, tmp_path)
+    plan = setup.plan_setup()
+    with pytest.raises(common.MemoryError):
+        setup.apply_setup(plan["plan_id"], "wrong")
+    assert not list(tmp_path.iterdir())
+
+
+def test_pins_read_from_entry_script():
+    assert setup.script_packages() == ["neo4j==5.27.0", "keyring==25.6.0"]
+
+
+@pytest.mark.parametrize("status", [301, 302, 307, 308, 401, 500])
+def test_embedding_refuses_redirects_and_errors(monkeypatch, status):
+    connection = Mock()
+    connection.getresponse.return_value.status = status
+    monkeypatch.setattr(embedding, "_addresses", lambda *args: ["127.0.0.1"])
+    monkeypatch.setattr(
+        embedding.socket, "create_connection", Mock(return_value=Mock())
+    )
+    monkeypatch.setattr(
+        embedding.http.client, "HTTPConnection", Mock(return_value=connection)
+    )
+    with pytest.raises(embedding.EmbeddingError):
+        embedding.embed(["fact"], "http://localhost/v1", "test")
+    assert connection.request.call_count == 1
+    connection.close.assert_called_once()
+
+
+def test_embedding_connects_to_checked_address(monkeypatch):
+    connection = Mock()
+    response = connection.getresponse.return_value
+    response.status = 200
+    response.read.return_value = json.dumps(
+        {"model": "test", "data": [{"index": 0, "embedding": [1, 0]}]}
+    ).encode()
+    connect = Mock(return_value=Mock())
+    resolve = Mock(return_value=["192.168.1.2"])
+    monkeypatch.setattr(embedding, "_addresses", resolve)
+    monkeypatch.setattr(embedding.socket, "create_connection", connect)
+    monkeypatch.setattr(
+        embedding.http.client, "HTTPConnection", Mock(return_value=connection)
+    )
+    assert embedding.embed(
+        ["fact"], "http://host.local:11434/v1", "test", expected_size=2
+    ) == [[1, 0]]
+    connect.assert_called_once_with(("192.168.1.2", 11434), timeout=30)
+    assert resolve.call_count == 1
+    assert json.loads(connection.request.call_args.args[2])["input"] == ["fact"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"model": "other", "data": []},
+        {"model": "test", "data": [{"index": 0, "embedding": [1]}]},
+        {"model": "test", "data": [{"index": 1, "embedding": [1, 0]}]},
+        {"model": "test", "data": [{"embedding": [1, 0]}]},
+        [],
+    ],
+)
+def test_embedding_checks_response_model_indexes_and_size(monkeypatch, payload):
+    connection = Mock()
+    connection.getresponse.return_value.status = 200
+    connection.getresponse.return_value.read.return_value = json.dumps(payload).encode()
+    monkeypatch.setattr(embedding, "_addresses", lambda *args: ["127.0.0.1"])
+    monkeypatch.setattr(
+        embedding.socket, "create_connection", Mock(return_value=Mock())
+    )
+    monkeypatch.setattr(
+        embedding.http.client, "HTTPConnection", Mock(return_value=connection)
+    )
+    with pytest.raises(embedding.EmbeddingError):
+        embedding.embed(["fact"], "http://localhost/v1", "test", expected_size=2)
+
+
+def test_https_keeps_original_tls_name(monkeypatch):
+    connection = Mock()
+    connection.getresponse.return_value.status = 500
+    context = Mock()
+    monkeypatch.setattr(embedding, "_addresses", lambda *args: ["1.1.1.1"])
+    monkeypatch.setattr(
+        embedding.socket, "create_connection", Mock(return_value=Mock())
+    )
+    monkeypatch.setattr(embedding.ssl, "create_default_context", lambda: context)
+    monkeypatch.setattr(
+        embedding.http.client, "HTTPConnection", Mock(return_value=connection)
+    )
+    with pytest.raises(embedding.EmbeddingError):
+        embedding.embed(["fact"], "https://host.example/v1", "test")
+    assert context.wrap_socket.call_args.kwargs == {"server_hostname": "host.example"}
+
+
+def test_export_does_not_change_parent_permissions(tmp_path):
+    parent = tmp_path / "existing"
+    parent.mkdir(mode=0o755)
+    before = parent.stat().st_mode
+    common.write_json(parent / "export.json", {"nodes": []})
+    assert parent.stat().st_mode == before
+    assert (parent / "export.json").stat().st_mode & 0o077 == 0
+
+
+def test_symlink_export_refused(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(target, target_is_directory=True)
+    with pytest.raises(common.MemoryError):
+        common.write_json(link / "export.json", {})
+
+
+def test_correction_uses_real_source_and_event(monkeypatch):
+    payload = {
+        "node_id": "older",
+        "facts": [{"fact_key": "f1", "fact": "new fact"}],
+        "source": {"harness": "real", "conversation_id": "chat"},
+        "event_id": "new-event",
+    }
+    captured = []
+    store = Mock()
+    store.profile.return_value = PROFILE.copy()
+    store.save_nodes.side_effect = lambda *args: (
+        captured.append(args) or {"status": "saved"}
+    )
+    monkeypatch.setattr(memory.sys, "stdin", io.StringIO(json.dumps(payload)))
+    monkeypatch.setattr(memory, "load_config", dict)
+    monkeypatch.setattr(memory, "_driver", lambda: None)
+    monkeypatch.setattr(memory, "MemoryStore", lambda _: store)
+    monkeypatch.setattr(memory, "_embed", lambda *args: [[1, 0]])
+    memory.cmd_save_nodes(SimpleNamespace(input=None, correction=True))
+    assert captured[0][2].harness == "real"
+    assert captured[0][3] == "new-event"
+    assert captured[0][1][0].relation_type == "UPDATES"
+
+
+def test_key_command_creates_reference(monkeypatch):
+    profile = PROFILE.copy()
+    profile["api_key_ref"] = ""
+    config = {"embedding": profile}
+    saved = []
+    keys = []
+    monkeypatch.setattr(memory, "load_config", lambda: config)
+    monkeypatch.setattr(memory, "hidden_input", lambda prompt: "test-credential")
+    monkeypatch.setattr(memory, "write_key", lambda *args: keys.append(args))
+    monkeypatch.setattr(memory, "save_config", saved.append)
+    memory.cmd_set_embedding_key(SimpleNamespace())
+    assert keys[0][0] == saved[0]["embedding"]["api_key_ref"]
+    assert "test-credential" not in json.dumps(saved)
+
+
+def test_runtime_uses_uv_and_secret_stdin(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(setup.shutil, "which", lambda name: "/uv")
+    monkeypatch.setattr(
+        setup, "_run", lambda command, **kwargs: calls.append((command, kwargs))
+    )
+    setup._runtime(tmp_path / "python", "store-key", "test-password")
+    command, kwargs = calls[0]
+    assert command[0:2] == ["/uv", "run"]
+    assert "test-password" not in " ".join(command)
+    assert b"test-password" in kwargs["input"]
+    assert "env" not in kwargs
+
+
+@pytest.mark.parametrize("system", ["Linux", "Darwin", "Windows"])
+def test_setup_flow_writes_loopback_and_no_password_argument(
+    monkeypatch, tmp_path, system
+):
+    host = fake_plan(monkeypatch, tmp_path)
+    host["os"] = system
+    plan = {
+        "host": host,
+        "plan_id": "id",
+        "digest": "digest",
+        "blocked_reasons": [],
+        "packages": [],
+        "artifacts": [{"kind": "neo4j"}, {"kind": "java"}],
+    }
+    monkeypatch.setattr(setup, "plan_setup", lambda: copy.deepcopy(plan))
+    monkeypatch.setattr(setup, "hidden_input", lambda prompt: "test-password-long")
+    monkeypatch.setenv("SystemRoot", str(tmp_path / "Windows"))
+    calls, runtime, services = [], [], []
+
+    def extract(artifact, destination):
+        destination.mkdir()
+        if artifact["kind"] == "neo4j":
+            (destination / "conf").mkdir()
+
+    monkeypatch.setattr(setup, "_archive", extract)
+    monkeypatch.setattr(setup, "_run", lambda command, **kwargs: calls.append(command))
+    monkeypatch.setattr(setup, "_runtime", lambda *args: runtime.append(args))
+    monkeypatch.setattr(setup, "_service", lambda *args: services.append(args))
+    result = setup.apply_setup("id", "digest")
+    assert result["status"] == "ok"
+    config = (Path(host["data_dir"]) / "neo4j/conf/neo4j.conf").read_text()
+    assert "server.bolt.listen_address=127.0.0.1:7687" in config
+    assert "server.http.enabled=false" in config
+    assert "server.windows_service_name=memory-neo4j" in config
+    assert "test-password-long" not in repr(calls)
+    assert runtime[-1][1:] == ("initialize", "test-password-long")
+    assert services[-1][1] == "start"
+    if system == "Windows":
+        assert any("NT AUTHORITY\\LocalService" in command for command in calls)
+
+
+def test_setup_failure_stops_database_and_reports_completed_actions(
+    monkeypatch, tmp_path
+):
+    host = fake_plan(monkeypatch, tmp_path)
+    plan = {
+        "host": host,
+        "plan_id": "id",
+        "digest": "digest",
+        "blocked_reasons": [],
+        "packages": [],
+        "artifacts": [{"kind": "neo4j"}],
+    }
+    monkeypatch.setattr(setup, "plan_setup", lambda: plan)
+    monkeypatch.setattr(setup, "hidden_input", lambda prompt: "test-password-long")
+    monkeypatch.setattr(setup, "_run", Mock())
+
+    def extract(artifact, destination):
+        (destination / "conf").mkdir(parents=True)
+
+    monkeypatch.setattr(setup, "_archive", extract)
+
+    def runtime(python, command, password=None):
+        if command == "initialize":
+            raise RuntimeError("PRIVATE")
+
+    monkeypatch.setattr(setup, "_runtime", runtime)
+    services = []
+    monkeypatch.setattr(
+        setup, "_service", lambda plan, action, env: services.append(action)
+    )
+    result = setup.apply_setup("id", "digest")
+    assert result["status"] == "failed"
+    assert services == ["start", "stop"]
+    assert "PRIVATE" not in json.dumps(result)
+    assert result["completed"]
+
+
+@pytest.mark.parametrize("fail_at", range(1, 11))
+def test_link_save_failure_never_commits_partial_nodes_or_state(fail_at):
+    driver = Driver(fail_at=fail_at)
+    with pytest.raises(RuntimeError):
+        save(driver, [graph.RelationInput("f1", "older", "UPDATES")])
+    assert not driver.committed
+    assert not driver.outside
+
+
+def test_new_vector_size_rejected_before_save_transaction():
+    driver = Driver()
+    with pytest.raises(common.MemoryError):
+        graph.MemoryStore(driver).save_nodes(
+            [FACT], [], SOURCE, "e", {"f1": [1]}, PROFILE
+        )
+    assert not driver.committed
+
+
+def test_rebuild_keeps_all_old_generation_properties():
+    driver = Driver()
+    graph.MemoryStore(driver).replace_vectors(
+        0, [{"node_id": "old"}], [[1, 0]], PROFILE
+    )
+    writes = "\n".join(query for query, _ in driver.committed)
+    assert "REMOVE" not in writes
+    assert "SET n =" not in writes
+    assert "SET n.vector =" not in writes
+
+
+def test_safe_error_on_unknown_commit_result(monkeypatch, capsys):
+    def lost_ack(args):
+        raise RuntimeError("private connection detail")
+
+    parser = Mock()
+    parser.parse_args.return_value = SimpleNamespace(func=lost_ack)
+    monkeypatch.setattr(memory, "build_parser", lambda: parser)
+    assert memory.main(["save_nodes"]) == 1
+    error = json.loads(capsys.readouterr().err)
+    assert "no success confirmed" in error["error"]
+    assert "private connection detail" not in error["error"]
+
+
+def test_export_failure_does_not_create_partial_destination(monkeypatch, tmp_path):
+    def failed_link(*args):
+        raise OSError("full filesystem")
+
+    monkeypatch.setattr(common.os, "link", failed_link)
+    path = tmp_path / "export.json"
+    with pytest.raises(OSError):
+        common.write_json(path, {"nodes": ["private"]})
+    assert not path.exists()
+    assert not list(tmp_path.iterdir())
+
+
+def test_windows_acl_uses_literal_path_and_replaces_access_list(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setenv("SystemRoot", str(tmp_path))
+    monkeypatch.setattr(
+        common.subprocess,
+        "run",
+        lambda command, **kwargs: calls.append((command, kwargs)),
+    )
+    path = tmp_path / "file with $special.json"
+    common._windows_acl(path, apply=True)
+    command, kwargs = calls[0]
+    assert str(path) not in " ".join(command)
+    assert kwargs["env"]["MEMORY_ACL_PATH"] == str(path)
+    assert "RemoveAccessRuleSpecific" in command[-1]
+    assert "Set-Acl -LiteralPath" in command[-1]
+
+
+def test_find_returns_sources_vector_and_relations():
+    driver = MagicMock()
+    driver.session.return_value.__enter__.return_value.run.return_value = Result(
+        [
+            {
+                "node": {
+                    "node_id": "n",
+                    "fact": "f",
+                    graph.vector_property(GEN): [1, 0],
+                },
+                "sources": [{"source_ref": "s"}],
+                "score": 0.9,
+                "relations": [{"relation_with": "older", "relation_type": "EXTENDS"}],
+            }
+        ]
+    )
+    row = graph.MemoryStore(driver).find([1, 0], 10, GEN)[0]
+    assert row["sources"][0]["source_ref"] == "s"
+    assert row["vector"] == [1, 0]
+    assert row["relations"][0]["relation_with"] == "older"
+
+
+def test_imports_have_no_runtime_setup_actions():
+    import ast
+
+    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    for path in scripts.glob("*.py"):
+        tree = ast.parse(path.read_text())
+        for statement in tree.body:
+            if isinstance(statement, ast.Expr) and isinstance(
+                statement.value, ast.Call
+            ):
+                pytest.fail(f"Import-time call in {path.name}")
+
+
+def test_existing_generation_cannot_change_model_or_size():
+    driver = Driver(stored={**PROFILE, "size": 3})
+    with pytest.raises(common.MemoryError, match="profile_changed"):
+        save(driver)
+    assert not driver.committed
+
+
+def test_existing_index_wrong_size_is_rejected():
+    driver = Driver()
+    with pytest.raises(common.MemoryError, match="invalid_index"):
+        graph.MemoryStore(driver).ensure_vector_index(GEN, 3)
