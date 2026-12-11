@@ -2,6 +2,32 @@
 
 Run these commands from the installed Memory folder. Use `uv run --offline` when the packages are cached. Use `uv run` when approved packages need download. The commands work on Windows, macOS, and Linux. Setup chooses the host-specific steps.
 
+## Assistant-led setup
+
+When readiness is unknown, check `status` if its runtime is available and inspect the host. Use cached packages for the check. If a required runtime or package is missing, include it in the setup actions before downloading or installing it. Do not treat every failure as a new installation:
+
+- **Neo4j missing:** use the fresh-install plan/apply commands below.
+- **Existing database stopped:** inspect the installed paths, private JDK, and service state. Show the exact start action and ask for confirmation. After confirmation, start that installation and check it; do not run a fresh install over it.
+- **Embedding settings missing:** ask only for the missing service address and model, then configure them. For a required API key, use the hidden key command below. Do not reinstall Neo4j. Do not run `reembed` for an empty database; the first save creates the first vector set.
+- **Credential store unavailable:** keep the current OS user and diagnose access. Give exact unlock/session steps if the user must act. Do not infer that credentials are missing, repeat authorisation, or select a plain-text store.
+- **Earlier partial setup or blocked plan:** show the completed actions and inspect the retained files. Prepare a recovery plan for the actual state; do not delete files, overwrite credentials, or repeat a fresh install under the old approval.
+
+Prepare a concrete plan before asking the user to proceed. Ask whether you should run that displayed setup, including any needed runtime bootstrap. Confirmation of the exact actions authorises you to execute them; do not ask the same question again or merely return a command list. If `uv` is missing, use its current official installation instructions for the detected OS, show the source and exact bootstrap actions, and run them after confirmation where tools permit. Then generate the Neo4j plan. Ask again only if it adds or changes actions the user has not approved. Do not assume that bootstrap approval also approves a later install plan.
+
+Use the tools you have to perform the confirmed steps. A stopped existing installation needs its own approved start action; the fresh-install script intentionally refuses existing installations. If the host is unsupported, explain the exact unsupported condition and stop that setup rather than claim success or bypass the check. Treat setup approval as approval of setup only, not live app access or unrelated changes.
+
+### Steps that need the user
+
+For each step you cannot perform, state what prevents you from doing it and provide:
+
+1. The exact terminal or settings screen to open for the detected OS, under the same desktop user.
+2. The full working folder and ready-to-run commands with the actual install path, plan ID, digest, endpoint, and model where needed. Resolve all placeholders before presenting the step; ask for a missing value rather than invent it.
+3. The input or button needed, the expected safe result, and what non-secret result to report back.
+
+For example, if you cannot provide hidden input, give the actual `apply` or key command for the user to run in their terminal. Tell them to enter the password or key only at its hidden prompt, never in chat or a command argument. For Windows service setup, specify how to open an elevated PowerShell as the same user. For a credential-store problem, give the exact unlock or desktop-session steps for the store actually in use. Use the detected OS for all steps.
+
+Pause only the blocked step. Do not bypass a denied tool action with another tool. After the user reports completion, verify the result, continue the remaining approved steps, and then retry the original memory request. If the user declines, keep Memory unavailable and make no setup changes. Report a failed or unknown save accurately and keep the same event ID when retrying an interrupted save.
+
 ## Plan and apply
 
 ```
@@ -9,7 +35,7 @@ uv run --script scripts/neo4j_setup.py plan
 uv run --script scripts/neo4j_setup.py apply PLAN_ID APPROVED_DIGEST
 ```
 
-Run `plan` first. Show its complete result to the user and wait for approval. Then run `apply` with that plan's ID and digest. Planning reads host state and official download metadata; it writes no files and starts no service. Apply recreates the complete plan and refuses a changed digest before it makes changes. No stored in-process plan is needed.
+Run `plan` first. Show its complete result and ask whether the user wants you to run it. This is the setup confirmation; no separate general approval question is needed. Once confirmed, run `apply` yourself with that plan's ID and digest. Planning reads host state and official download metadata; it writes no files and starts no service. Apply recreates the complete plan and refuses a changed digest before it makes changes. No stored in-process plan is needed. A changed plan needs a new confirmation.
 
 The plan names the OS, CPU, user, paths, occupied ports, existing install, package pins, archive versions, URLs, SHA-256 checksums, script hashes, service account, and actions. It uses the official Neo4j Community archive and a private Temurin JDK 21 from Eclipse Adoptium. It keeps system Java unchanged. The installed `uv` command is required to run this skill.
 
@@ -19,7 +45,7 @@ Bolt listens on `127.0.0.1:7687`. HTTP and HTTPS are disabled. Linux and macOS s
 
 Apply asks for a password through hidden terminal input. It saves the password in the native credential store and changes the initial database password over loopback Bolt using query parameters. It never puts the chosen password in command arguments, environment variables, files, or output. It then creates constraints and verifies the connection. If startup or initialization fails, it tries to stop the database and reports what ran. A failed stop requires the user to stop the database before retry.
 
-Existing install folders, an earlier setup environment, occupied ports, or an existing database credential require a separate recovery plan. Do not overwrite, upgrade, remove, or change them under a fresh-install approval. Do not install or start anything during normal capture.
+Existing install folders, an earlier setup environment, occupied ports, or an existing database credential require a separate recovery plan. Do not overwrite, upgrade, remove, or change them under a fresh-install approval. Pause normal memory operations while you obtain confirmation and complete setup; a capture request alone does not approve installation or service start.
 
 ## Credentials and embeddings
 
@@ -34,6 +60,8 @@ uv run --script scripts/memory.py reembed
 Skip the key command for a service that needs no key, such as private Ollama. The key command uses hidden input and creates its own credential reference. Set it before the first save, or run `reembed` after a key/profile change.
 
 Before the first saved fact, the latest selected profile is used. The first profile becomes active with that save. Later settings stay pending. The database owns the active profile. Rebuild includes current and superseded facts, writes a separate vector property and index, and switches the profile in one transaction. A changed graph causes rebuild to stop; retry it. Old vectors remain intact. Each profile records its endpoint, model, size, text-template version, and credential reference. No API key is stored in the graph. An unused index from a failed rebuild can remain; it does not become active.
+
+After setup and embedding configuration, run `status` and check the database connection and selected model. Status does not test the embedding endpoint. Resume the original save or find request to check that endpoint as part of the requested operation; do not save an invented test fact or claim the endpoint works from status alone. If a required part still fails, report that part and give the next exact step.
 
 HTTP requires loopback or private network addresses. Public services require HTTPS. The client uses a checked numeric address, checks TLS with the original host name, ignores proxy settings, and refuses redirects. Keep private Ollama behind the user's firewall or VPN. Do not install the other laptop's model service through this skill.
 

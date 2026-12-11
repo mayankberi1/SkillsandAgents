@@ -5,6 +5,16 @@ description: Save selected, sourced facts from user messages as nodes in a local
 
 # Memory
 
+## Check setup
+
+On first use, or when a memory command reports a setup problem, check whether Memory is ready. Use `status` when its runtime is available, and inspect the host without changing it. A failed command alone does not prove that Neo4j is missing: check for a stopped service, missing embedding settings, or unavailable credential access.
+
+If setup is missing or incomplete, read [setup.md](references/setup.md). Prepare the exact actions needed and offer to run them. Show the plan and ask whether the user wants you to do that setup. Once the user confirms the displayed plan, run the approved actions yourself with the available tools. Do not give the user the whole setup task when you can perform it.
+
+If a step needs the user, give the exact steps for their OS, actual paths and commands, and the expected result. Keep passwords and API keys in hidden terminal prompts. After the user finishes, check the result and continue the approved setup. When Memory is ready, resume the original memory request. If the user declines setup, stop memory operations and report that memory was not used or updated; continue the rest of their request where possible. Do not repeat that offer in the same chat unless the user asks for setup.
+
+## Capture facts
+
 1. Call the Memory skill for every user message. Pass the message text and the source reference when the harness provides one. Do not pass full tool results, passwords, tokens, or payment numbers.
 2. Read the message text. Select durable facts only. Do not select questions, jokes, temporary details, or unsupported guesses. Leave unsupported detail fields empty. Do not guess.
 3. Propose links only to existing nodes that the first prompt search returned. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, `RELATED_TO`. Every link points from the new fact to the earlier node. Do not run another search for link targets.
@@ -29,7 +39,7 @@ uv run --script scripts/memory.py reembed
 uv run --script scripts/memory.py set-source-status --source-ref REF --availability available
 ```
 
-Setup is a separate confirmed action. Read [setup.md](references/setup.md) first. Never install or start Neo4j during normal capture. If the database is missing or stopped, report `database_unavailable` and point to setup.
+When setup is missing, pause the memory operation and follow the confirmed setup flow above. Installation or service start requires the user's approval of the displayed actions. Once approved, complete setup and retry the memory operation; do not stop at an error and a setup link.
 
 ## Save payload format
 
