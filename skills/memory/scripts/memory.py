@@ -142,7 +142,9 @@ def cmd_save_nodes(args) -> dict:
     config = load_config()
     store = MemoryStore(_driver())
     try:
-        profile = store.profile(config.get("embedding"))
+        profile = store.profile(
+            config.get("embedding"), pending=config.get("pending_embedding")
+        )
         vectors = _embed(
             [embedding_client.fact_text(asdict(fact)) for fact in facts], profile
         )
@@ -167,7 +169,10 @@ def cmd_find(args) -> dict:
         raise MemoryError("invalid_input: limit must be from 1 to 1000.")
     store = MemoryStore(_driver())
     try:
-        profile = store.profile(load_config().get("embedding"))
+        config = load_config()
+        profile = store.profile(
+            config.get("embedding"), pending=config.get("pending_embedding")
+        )
         vector = _embed([args.query], profile)[0]
         return {"results": store.find(vector, args.limit, profile["generation"])}
     finally:
@@ -197,7 +202,9 @@ def cmd_status(args) -> dict:
     store = MemoryStore(driver)
     try:
         driver.verify_connectivity()
-        profile = store.profile(config.get("embedding"))
+        profile = store.profile(
+            config.get("embedding"), pending=config.get("pending_embedding")
+        )
         return {
             "database": "available",
             "embedding_model": profile["model"],

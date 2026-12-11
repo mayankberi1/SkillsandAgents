@@ -182,7 +182,7 @@ def plan_setup() -> dict:
             "Download and verify the listed Neo4j and JDK archives; keep JDK private to Memory.",
             "Create a uv environment with the listed packages; check the native keyring as this OS user.",
             "Bind Bolt to 127.0.0.1:7687; disable HTTP and HTTPS.",
-            "Start Neo4j as the current desktop user on Linux/macOS; on Windows install the neo4j service as LocalService with only its data-folder access.",
+            "Start Neo4j as the current desktop user on Linux/macOS; on Windows use LocalService with read/execute access to program/JDK files and Modify access only to data, logs, and run folders.",
             "Use a hidden password prompt; save it in the native store; change the initial password over loopback Bolt using query parameters.",
             "Create constraints, verify authentication, and stop the service on setup failure.",
         ],
@@ -258,14 +258,20 @@ def _runtime(python: Path, command: str, password: str | None = None) -> None:
 
 
 def _service(plan: dict, action: str, env: dict) -> None:
+    if action not in {"windows-service install", "start", "stop"}:
+        raise SetupError("invalid_action: the service action is not allowed.")
     home = Path(plan["host"]["data_dir"]) / "neo4j"
     if plan["host"]["os"] == "Windows":
-        # PowerShell invokes the fixed .bat path as one argument, not shell text.
+        # Only the allowed literal action enters command text; paths stay in the environment.
         powershell = str(
             Path(os.environ["SystemRoot"])
             / "System32/WindowsPowerShell/v1.0/powershell.exe"
         )
-        script = "$p=$env:NEO4J_HOME+'\\bin\\neo4j.bat'; & $p @args; exit $LASTEXITCODE"
+        script = (
+            "$p=$env:NEO4J_HOME+'\\bin\\neo4j.bat'; & $p "
+            + action
+            + "; exit $LASTEXITCODE"
+        )
         _run(
             [
                 powershell,
@@ -273,7 +279,6 @@ def _service(plan: dict, action: str, env: dict) -> None:
                 "-NonInteractive",
                 "-Command",
                 script,
-                *action.split(),
             ],
             env=env,
             timeout=60,
@@ -352,7 +357,7 @@ def apply_setup(plan_id: str, approved_plan_digest: str) -> dict:
                     "",
                 ]
             )
-            # The service needs read access to its own JDK and write access to its database.
+            # Program files stay read-only to the service. Only runtime folders are writable.
             _run([str(system / "icacls.exe"), str(data), "/grant", "*S-1-5-19:(RX)"])
             _run(
                 [
@@ -368,10 +373,22 @@ def apply_setup(plan_id: str, approved_plan_digest: str) -> dict:
                     str(system / "icacls.exe"),
                     str(data / "neo4j"),
                     "/grant",
-                    "*S-1-5-19:(OI)(CI)M",
+                    "*S-1-5-19:(OI)(CI)RX",
                     "/T",
                 ]
             )
+            for name in ("data", "logs", "run"):
+                directory = data / "neo4j" / name
+                directory.mkdir(exist_ok=True)
+                _run(
+                    [
+                        str(system / "icacls.exe"),
+                        str(directory),
+                        "/grant",
+                        "*S-1-5-19:(OI)(CI)M",
+                        "/T",
+                    ]
+                )
         started = True
         _service(plan, "start", env)
         completed.append("Started the loopback-only database with the planned account.")

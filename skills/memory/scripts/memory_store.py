@@ -212,14 +212,16 @@ class MemoryStore:
                 )
             session.run("CALL db.awaitIndex($name, 120)", name=name).consume()
 
-    def profile(self, fallback: dict | None = None) -> dict:
+    def profile(
+        self, fallback: dict | None = None, *, pending: dict | None = None
+    ) -> dict:
         with self._session() as session:
             row = session.run(
                 "MATCH (s:MemoryState {id: 'memory'}) "
                 "MATCH (g:EmbeddingGeneration {generation: s.active_generation}) "
                 "RETURN properties(g) AS profile"
             ).single()
-        profile = dict(row["profile"]) if row else dict(fallback or {})
+        profile = dict(row["profile"]) if row else dict(pending or fallback or {})
         if not profile:
             raise StoreError("embedding_unconfigured: set an endpoint and model.")
         vector_property(profile.get("generation"))

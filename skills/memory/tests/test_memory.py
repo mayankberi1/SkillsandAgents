@@ -626,6 +626,16 @@ def test_setup_flow_writes_loopback_and_no_password_argument(
     assert services[-1][1] == "start"
     if system == "Windows":
         assert any("NT AUTHORITY\\LocalService" in command for command in calls)
+        acl_calls = [command for command in calls if command[0].endswith("icacls.exe")]
+        modify_targets = {
+            command[1] for command in acl_calls if "*S-1-5-19:(OI)(CI)M" in command
+        }
+        home = Path(host["data_dir"]) / "neo4j"
+        assert modify_targets == {str(home / name) for name in ("data", "logs", "run")}
+        assert any(
+            command[1] == str(home) and "*S-1-5-19:(OI)(CI)RX" in command
+            for command in acl_calls
+        )
 
 
 def test_setup_failure_stops_database_and_reports_completed_actions(
@@ -782,3 +792,101 @@ def test_existing_index_wrong_size_is_rejected():
     driver = Driver()
     with pytest.raises(common.MemoryError, match="invalid_index"):
         graph.MemoryStore(driver).ensure_vector_index(GEN, 3)
+
+
+@pytest.mark.parametrize("active", [False, True])
+def test_latest_setting_used_only_before_first_saved_fact(monkeypatch, active):
+    config = {}
+
+    def persist(value):
+        config.clear()
+        config.update(copy.deepcopy(value))
+
+    monkeypatch.setattr(memory, "load_config", lambda: copy.deepcopy(config))
+    monkeypatch.setattr(memory, "save_config", persist)
+    monkeypatch.setattr(embedding, "check_base_url", lambda url: url)
+    memory.cmd_set_embedding(
+        SimpleNamespace(base_url="https://first.example/v1", model="first")
+    )
+    memory.cmd_set_embedding(
+        SimpleNamespace(base_url="https://second.example/v1", model="second")
+    )
+    driver = MagicMock()
+    driver.session.return_value.__enter__.return_value.run.return_value = Result(
+        [{"profile": PROFILE.copy()}] if active else []
+    )
+    selected = graph.MemoryStore(driver).profile(
+        config["embedding"], pending=config["pending_embedding"]
+    )
+    assert selected["model"] == (PROFILE["model"] if active else "second")
+    assert selected["base_url"] == (
+        PROFILE["base_url"] if active else "https://second.example/v1"
+    )
+
+
+@pytest.mark.parametrize("action", ["start", "stop", "windows-service install"])
+def test_windows_service_action_is_inside_one_command(monkeypatch, tmp_path, action):
+    calls = []
+    monkeypatch.setenv("SystemRoot", str(tmp_path / "Windows"))
+    monkeypatch.setattr(
+        setup, "_run", lambda command, **kwargs: calls.append((command, kwargs))
+    )
+    home = tmp_path / "Memory with $space"
+    env = {"NEO4J_HOME": str(home)}
+    setup._service({"host": {"os": "Windows", "data_dir": str(tmp_path)}}, action, env)
+    command, kwargs = calls[0]
+    assert command[-2] == "-Command"
+    assert command[-1].endswith("exit $LASTEXITCODE")
+    assert f"& $p {action};" in command[-1]
+    assert str(home) not in command[-1]
+    assert kwargs["env"] == env
+
+
+def test_windows_service_refuses_unapproved_action(monkeypatch, tmp_path):
+    run = Mock()
+    monkeypatch.setenv("SystemRoot", str(tmp_path))
+    monkeypatch.setattr(setup, "_run", run)
+    with pytest.raises(common.MemoryError):
+        setup._service(
+            {"host": {"os": "Windows", "data_dir": str(tmp_path)}},
+            "start; unwanted",
+            {},
+        )
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize("command", ["save_nodes", "find", "status"])
+def test_commands_pass_latest_pending_profile_for_empty_graph(monkeypatch, command):
+    pending = {**PROFILE, "generation": "gen_" + "b" * 32, "model": "latest"}
+    driver = MagicMock()
+    driver.session.return_value.__enter__.return_value.run.return_value = Result()
+    store = graph.MemoryStore(driver)
+    store.ensure_schema = Mock()
+    store.ensure_vector_index = Mock()
+    store.save_nodes = Mock(return_value={"status": "saved"})
+    store.find = Mock(return_value=[])
+    monkeypatch.setattr(memory, "MemoryStore", lambda value: store)
+    monkeypatch.setattr(memory, "_driver", lambda: driver)
+    monkeypatch.setattr(
+        memory,
+        "load_config",
+        lambda: {"embedding": PROFILE, "pending_embedding": pending},
+    )
+    used = []
+    monkeypatch.setattr(
+        memory, "_embed", lambda texts, profile: used.append(profile) or [[1, 0]]
+    )
+    if command == "save_nodes":
+        payload = {
+            "facts": [{"fact_key": "f1", "fact": "test fact"}],
+            "source": {"harness": "test", "conversation_id": "chat"},
+            "event_id": "event",
+        }
+        monkeypatch.setattr(memory.sys, "stdin", io.StringIO(json.dumps(payload)))
+        memory.cmd_save_nodes(SimpleNamespace(input=None, correction=False))
+        assert used[0]["model"] == "latest"
+    elif command == "find":
+        memory.cmd_find(SimpleNamespace(query="test fact", limit=10))
+        assert used[0]["model"] == "latest"
+    else:
+        assert memory.cmd_status(SimpleNamespace())["embedding_model"] == "latest"
