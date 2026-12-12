@@ -405,6 +405,8 @@ class MemoryStore:
                     "profile_changed: retry with the active embedding model."
                 )
             for relation in relations:
+                if not relation.relation_with:
+                    continue
                 row = tx.run(
                     "MATCH (n:Memory {node_id: $id}) RETURN n.status AS status",
                     id=relation.relation_with,
