@@ -5,6 +5,12 @@ description: Save selected, sourced facts from user messages as nodes in a local
 
 # Memory
 
+## Database access
+
+Access Memory only through this skill's supported Python commands. The model selects facts and proposes links; the supplied scripts validate them and access Neo4j. Do not run Cypher, `cypher-shell`, a database browser or connector, direct driver code, or a custom query script. Do not inspect or edit Neo4j data files or extract its password. Credential reads belong inside the supplied scripts.
+
+Use the provided setup commands for approved setup. If a skill command cannot perform the requested database operation, report the missing capability. Do not use direct database access as a workaround, including during diagnosis, verification, or recovery.
+
 ## Check setup
 
 On first use, or when a memory command reports a setup problem, check whether Memory is ready. Use `status` when its runtime is available, and inspect the host without changing it. A failed command alone does not prove that Neo4j is missing: check for a stopped service, missing embedding settings, or unavailable credential access.
@@ -18,7 +24,7 @@ If a step needs the user, give the exact steps for their OS, actual paths and co
 1. Call the Memory skill for every user message. Pass the message text and the source reference when the harness provides one. Do not pass full tool results, passwords, tokens, or payment numbers.
 2. Read the message text. Select durable facts only. Do not select questions, jokes, temporary details, or unsupported guesses. Leave unsupported detail fields empty. Do not guess.
 3. Propose links only to existing nodes that the first prompt search returned. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, `RELATED_TO`. Every link points from the new fact to the earlier node. Do not run another search for link targets.
-4. Send one `save_nodes` call with the facts, relations, source, and event ID. Python validates every proposal, creates the vectors, and saves facts, vectors, sources, the replay marker, and links in one database transaction. All writes commit together or none.
+4. Prepare facts and all links supported by the current message together. Send one `save_nodes` call with the facts, relations, source, and event ID. Python validates every proposal, creates the vectors, and saves facts, vectors, sources, the replay marker, links, and any superseded states in one database transaction. All writes commit together or none. Do not save facts first and add their already-known links in a second call.
 5. If the model finds no supported new or changed facts, skip the save call. Do not force a save.
 6. Report failures plainly. A confirmed validation or rollback failure saves no facts or links. If a connection fails during commit, the result can be unknown; say that save is not confirmed and retry the same event ID. Do not claim success or no writes when the outcome is unknown.
 
@@ -71,6 +77,8 @@ When setup is missing, pause the memory operation and follow the confirmed setup
 `fact_key` is unique inside one request. `relation_with` must be a node ID from the first search result. Missing detail fields stay empty strings. If `what` is empty, Python uses the supplied fact text. A source must include a harness name and conversation ID. If these are unavailable, report the gap and skip capture; do not invent a source.
 
 BL-039 provides capture and explicit `find`. Search before each reply, graph expansion, and context compaction follow in BL-049. Until then, use targets from an explicit `find` result already available in this turn. Do not claim the full search flow is installed.
+
+Do not create an automatic reverse link for the same connection. Link direction states meaning; a second link is not needed for the planned traversal in both directions. In particular, `new UPDATES old` must not produce `old UPDATES new`. A genuine relationship learned in a later message between existing facts may use a supported skill operation; it must not be a second step for links already known during the original capture. The current `save_nodes` format permits new-to-existing links only. Report an unsupported direction instead of reversing its meaning or bypassing the skill.
 
 ## Safety rules
 
