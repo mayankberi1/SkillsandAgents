@@ -3,9 +3,9 @@
 Date: 2026-12-11  
 Epic: EP-05 scope 10  
 Feature: BL-039 scope 10  
-Requirements: revision 16
+Requirements: revision 17
 Backlog: revision 245, approved under queue revision 26  
-Stage: revision 16 adds directional hierarchy search and one fact per node
+Stage: revision 17 requires most-specific parents and missing-parent creation
 
 ## Goal
 
@@ -177,3 +177,10 @@ For an existing database, reuse/create the profile before subsequent captures; d
 The user requests separate upward/downward traversal, with no centre/profile detection. A parent reference defines hierarchy independently of semantic relations. From each initial vector match, follow children downward and parents upward; do not turn downward at ancestors or expand semantic neighbors. No depth means full reachable traversal in each direction; zero means initial matches only. Allow an optional finite 0..1 score threshold on initial matches only and a maximum initial match count. Return unique stored node IDs, highest repeated seed score, origin roles, sources/status, and only links between returned nodes. Exclude vector arrays and deleted content from context. Direct semantic neighbors may be included once within the depth; old RELATED_TO links do not expand context.
 
 Save one independent fact per node. Parent metadata can use a saved ID or a same-batch fact key, never both, and commits with facts/links. Reject invalid endpoints and cycles. A separate set_parent operation assigns/moves existing parents without changing fact meaning or other links. Do not infer old hierarchy, rewrite combined nodes, or move children automatically. The CLI provides structured search_context results for model/harness use; automatic summarization/budget and live harness acceptance remain separate.
+
+
+## Complete micro-fact trees — 2026-12-12
+
+For each new fact, choose the most specific relevant parent and reuse existing facts. Create one or more missing source-supported parent facts so the detail connects to the existing tree. Do not place every detail directly under the profile. Each parent and child remains one self-contained micro fact; qualifiers identify the actual subject without adding unrelated claims. Do not infer missing ownership/brands/models or use empty category nodes. If a needed fact or subject identity is unknown, ask and defer that branch.
+
+Check potential parent duplicates through the existing context or a private supported export, not a second link-target vector search. Save same-source missing parents and details in one parent-first batch with parent_fact_key; use parent_node_id for existing parents. Separate different source groups without false attribution. Initial parent assignments commit with facts and known links. If a needed saved parent is unconnected, create its supported missing ancestors and use set_parent to connect it before capturing new details. Keep an existing valid parent. No Python/API change or broad historical migration is required.

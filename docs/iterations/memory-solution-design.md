@@ -1,10 +1,10 @@
 # Memory solution design — BL-039 scope 10
 
 Date: 2026-12-11  
-Revision: 18
+Revision: 19
 Backlog: revision 245; approved queue revision 26  
-Requirements: [BL-039 revision 16](memory-requirements.md), user direction recorded 2026-12-12
-Status: revision 18 implements separate directional hierarchy traversal
+Requirements: [BL-039 revision 17](memory-requirements.md), user direction recorded 2026-12-12
+Status: revision 19 adds complete tree-capture instructions
 
 ## Purpose
 
@@ -294,3 +294,10 @@ FactInput adds optional `parent_node_id` and `parent_fact_key`, excluded from id
 find keeps its existing contract and shares `_CONTEXT_QUERY`/`_node_results` with search_context. search_context calls find once, filters seeds by optional min_score, and runs independent downward and upward frontiers. Visited IDs prevent loops. Downward visits active children; upward allows explicitly marked superseded ancestors and stops naturally at no parent. It reads semantic endpoints only from seeds/descendants within depth, without recursive expansion or ancestor-side branch expansion. Results omit vectors, collapse repeated IDs, preserve highest seed scores, and filter links to returned nodes. A generic root seed can expand its full subtree just like any seed. No depth is a real unlimited traversal, not a hidden cap.
 
 memory.py adds search_context arguments and set_parent input using existing embedding/driver/error paths. Shared validate_search_options runs before embedding and for direct store calls. Skill/harness use search_context before replies and reuse results for subsequent capture. Each node holds one independent claim; source/detail qualifiers describe that claim. Existing combined data and unassigned hierarchy are not migrated. Graph reads are ordinary supported queries, not a claimed snapshot/concurrency proof. LLM compaction and broader BL-049 budget/installed-app acceptance remain open.
+
+
+## Tree capture instructions — revision 19
+
+The model runs `references/hierarchy.md` before capture: split claims, select the narrowest suitable existing parent, and build any missing source-supported parent chain back to an existing anchor/profile. Reuse saved facts and check uncertain parent existence through one private supported export for the batch. Unknown claims or ambiguous subjects require a question, not invented parent nodes. A parent is a fact about the relevant subject, not an empty category label.
+
+The existing FactInput parent_node_id/parent_fact_key fields and validate_capture/save_nodes already support the full contract. Same-source new parents and details use one parent-first batch; existing parents use saved IDs. Different source groups retain provenance and save in dependency order. A needed old unparented fact is connected through supported ancestors and set_parent before new details are saved; valid existing parents are not silently moved. The hierarchy reference includes a three-node JSON example validated with the current input validators. No new parser, field, method, migration, semantic link type, database check, or traversal rule is added. Single-claim/most-specific-parent selection remains the model's instructed responsibility; Python checks references/cycles and atomic storage.

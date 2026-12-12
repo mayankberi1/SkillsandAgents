@@ -4,7 +4,7 @@ Store one small independent fact per node. For example, a preferred name, a loca
 
 ## Parent reference
 
-A fact may supply `parent_node_id` (a saved node ID) or `parent_fact_key` (a fact key in the same save request). Omit both for a node with no parent. Never supply both. A node has at most one parent. A parent cannot be missing, deleted, the node itself, or a descendant of the node. The entire save rolls back if its parent assignments fail.
+A fact may supply `parent_node_id` (a saved node ID) or `parent_fact_key` (a fact key in the same save request). Omit both only for the first profile fact that starts the tree. New detail facts need a parent chain. Existing unstructured records remain readable without an automatic migration. Never supply both. A node has at most one parent. A parent cannot be missing, deleted, the node itself, or a descendant of the node. The entire save rolls back if its parent assignments fail.
 
 The parent defines hierarchy. It does not change `EXTENDS`, `DERIVES`, `SUPPORTS`, `CONTRADICTS`, or `UPDATES`, which retain their fact meanings. Do not derive a parent from a semantic link alone. Use a parent only when the facts support that grouping. The user profile can be a parent, with topic or project facts between it and more specific facts. Do not add a special centre-node rule.
 
@@ -15,6 +15,50 @@ For an existing node, use:
 ```
 
 Pass it to `set_parent --input parent.json`. A reused fact keeps its assigned parent; a save that requests another parent reports an error instead of moving it silently. Use `set_parent` for an intended move. This moves only that parent reference and checks for cycles. For a corrected micro fact, preserve its known parent in the new fact proposal. No command automatically moves the old node's children or assigns parents to old unstructured records.
+
+## Build the tree before saving
+
+1. Split the supported message into one independent claim per node. Name the subject clearly enough to distinguish the user, device, component, place, or project. Do not rely only on words such as "it" or on matching model names. Keep qualifiers for the same claim in its detail fields.
+2. Check the initial search result and known saved records for each fact and its suitable parent. Reuse the same supported fact instead of making a second copy. A high vector score alone does not prove that two facts describe the same device or subject.
+3. Choose the most specific relevant parent: a filter-model detail belongs under the fact that this vacuum uses that filter, which belongs under the fact that the user owns that vacuum. Do not attach the model detail directly to the user profile when that branch applies. Do not choose a parent merely because it is the latest node or has similar words.
+4. If a needed parent is absent, work back through one or more broader supported facts until the chain reaches an existing connected branch or the first profile fact. A saved node with no parent is not a connected anchor unless it is that first profile fact. Add every missing parent as its own micro fact. For example, "My vacuum uses a filter whose model is ExampleFilter1" supports ownership of that vacuum, its use of a filter, and the filter model. It does not support a guessed vacuum brand, purchase date, or model.
+5. Do not treat a missing vector match as proof that the parent does not exist. If the available context cannot establish this, inspect one new private supported export for the batch, reuse that read for all parent checks, and remove it after the check, including on failure. Do not dump the export or run direct database queries. Do not run another vector search solely to add links.
+6. Ask a focused question if a needed parent claim or the identity of the device/subject is unknown. Defer that affected branch rather than inventing a fact or saving an orphan. Do not create empty category labels, tautologies, or unknown `<model>` placeholders to fill the chain. The first profile fact may parent a broad user fact; it is not a shortcut around a meaningful supported branch.
+7. For facts from the same source, put missing parents before their details in one `save_nodes` batch. Use unique fact keys and `parent_fact_key` for each new parent. Use `parent_node_id` when the parent is already saved. Resolve the complete chain before submitting it; the command saves facts, parent assignments, sources, and known semantic links together or rolls back the batch.
+8. If the missing parents and details come from different sources, retain each actual source and save the source groups in parent-before-child order. Wait for the earlier result and use its returned IDs. Keep stable distinct event IDs for those groups and reuse them on retries. Do not attribute an earlier sourced parent to the current message.
+
+Reuse an existing node's parent. If a required saved parent is unconnected, first save its supported missing ancestors, then attach that saved node with `set_parent` before saving new details beneath it. Use distinct stable event IDs for any separate capture batches. Do not move a node that already has a valid parent merely to fit a new detail. For newly created facts, include the parent in the initial save instead of adding it later. Do not perform a broad reorganization of old records. The parent reference itself makes the tree connection; add semantic relations only when their meanings and supported command inputs justify them. Do not add automatic reverse links or reintroduce RELATED_TO.
+
+### Example: two missing parents
+
+This is fictional input for the example user: "My vacuum uses a filter whose model is ExampleFilter1." Assume the first profile fact already exists. Replace the example profile/source IDs with real references when using the skill; do not save this demonstration as user data.
+
+```json
+{
+  "facts": [
+    {
+      "fact_key": "vacuum",
+      "fact": "The example user owns a vacuum.",
+      "parent_node_id": "profile-id-from-context"
+    },
+    {
+      "fact_key": "filter",
+      "fact": "The example user's vacuum uses a filter.",
+      "parent_fact_key": "vacuum"
+    },
+    {
+      "fact_key": "filter_model",
+      "fact": "The filter in the example user's vacuum has model ExampleFilter1.",
+      "parent_fact_key": "filter"
+    }
+  ],
+  "relations": [],
+  "source": {"harness": "example", "conversation_id": "example-chat"},
+  "event_id": "example-message:tree"
+}
+```
+
+If the ownership or filter parent already exists, omit that new parent proposal and use its saved ID for the child. If only ownership exists, create the filter parent and model detail together. Missing `what` values use the supplied fact text through the existing command. This is an instruction flow; Python validates references and transactions but cannot prove that a sentence contains one supported claim.
 
 ## Search parameters
 
