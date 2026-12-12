@@ -194,6 +194,14 @@ class Session:
                     return Result([{"state": {"revision": driver.revision + 1}}])
                 if "e.fact_ids" in query:
                     return Result([{"fact_ids": []}]) if driver.duplicate else Result()
+                if "e.link_ids" in query:
+                    return (
+                        Result([{"link_ids": ["saved-link"]}])
+                        if driver.link_duplicate
+                        else Result()
+                    )
+                if "startNode(r).node_id AS from_node_id" in query:
+                    return Result(driver.existing_links)
                 if "n.status AS status" in query:
                     return (
                         Result([{"status": driver.target}])
@@ -203,7 +211,11 @@ class Session:
                 if "properties(g) AS profile" in query and driver.stored:
                     return Result([{"profile": driver.stored}])
                 if "AS id" in query:
-                    return Result([{"id": "id"}])
+                    return (
+                        Result([{"id": "id"}])
+                        if driver.target in {"active", "superseded"}
+                        else Result()
+                    )
                 return Result()
 
         result = callback(Transaction())
@@ -228,13 +240,23 @@ class Session:
 
 class Driver:
     def __init__(
-        self, *, fail_at=None, target="active", duplicate=False, revision=0, stored=None
+        self,
+        *,
+        fail_at=None,
+        target="active",
+        duplicate=False,
+        revision=0,
+        stored=None,
+        link_duplicate=False,
+        existing_links=None,
     ):
         self.fail_at = fail_at
         self.target = target
         self.duplicate = duplicate
         self.revision = revision
         self.stored = stored
+        self.link_duplicate = link_duplicate
+        self.existing_links = existing_links or []
         self.committed = []
         self.outside = []
 
@@ -890,3 +912,343 @@ def test_commands_pass_latest_pending_profile_for_empty_graph(monkeypatch, comma
         assert used[0]["model"] == "latest"
     else:
         assert memory.cmd_status(SimpleNamespace())["embedding_model"] == "latest"
+
+
+@pytest.mark.parametrize("link_type", sorted(graph.LINK_TYPES))
+@pytest.mark.parametrize("incoming", [False, True])
+def test_save_accepts_each_link_type_in_either_direction(link_type, incoming):
+    fields = {
+        "to_fact_key" if incoming else "from_fact_key": "f1",
+        "relation_with": "older",
+        "relation_type": link_type,
+    }
+    driver = Driver()
+    result = save(driver, [graph.RelationInput(**fields)])
+    writes = [
+        (query, params)
+        for query, params in driver.committed
+        if "CREATE (a)-[r:" in query
+    ]
+    assert len(writes) == 1
+    query, params = writes[0]
+    new_id = result["fact_ids"]["f1"]
+    assert params["from_node_id"] == ("older" if incoming else new_id)
+    assert params["to_node_id"] == (new_id if incoming else "older")
+    assert params["updates"] == (link_type == "UPDATES")
+    assert "SET b.status = 'superseded'" in query
+    assert "SET a.status" not in query
+    assert not driver.outside
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"from_fact_key": "f1", "to_fact_key": "f1"},
+        {"to_fact_key": "missing"},
+        {"to_fact_key": None},
+        {"to_fact_key": "password: bad"},
+    ],
+)
+def test_capture_rejects_missing_ambiguous_or_unsafe_new_endpoint(fields):
+    relation = graph.RelationInput(
+        relation_with="older", relation_type="SUPPORTS", **fields
+    )
+    with pytest.raises(common.MemoryError):
+        graph.validate_capture([FACT], [relation], SOURCE, "event")
+
+
+@pytest.mark.parametrize("second", ["from_fact_key", "to_fact_key"])
+def test_capture_rejects_duplicate_and_reverse_pair_before_embedding(
+    monkeypatch, second
+):
+    payload = {
+        "facts": [{"fact_key": "f1", "fact": "The project uses a graph."}],
+        "relations": [
+            {
+                "from_fact_key": "f1",
+                "relation_with": "older",
+                "relation_type": "SUPPORTS",
+            },
+            {second: "f1", "relation_with": "older", "relation_type": "SUPPORTS"},
+        ],
+        "source": {"harness": "test", "conversation_id": "chat"},
+        "event_id": "event",
+    }
+    monkeypatch.setattr(memory.sys, "stdin", io.StringIO(json.dumps(payload)))
+    embed = Mock(side_effect=AssertionError("must reject before embedding"))
+    driver = Mock(side_effect=AssertionError("must reject before database access"))
+    monkeypatch.setattr(memory, "_embed", embed)
+    monkeypatch.setattr(memory, "_driver", driver)
+    with pytest.raises(common.MemoryError, match="duplicate"):
+        memory.cmd_save_nodes(SimpleNamespace(input=None, correction=False))
+    embed.assert_not_called()
+    driver.assert_not_called()
+
+
+def test_mixed_directions_share_one_save_without_mirrored_edges():
+    driver = Driver()
+    second = graph.FactInput("f2", "The project has a second fact.")
+    relations = [
+        graph.RelationInput("f1", "older-a", "EXTENDS"),
+        graph.RelationInput(
+            to_fact_key="f2", relation_with="older-b", relation_type="SUPPORTS"
+        ),
+    ]
+    result = graph.MemoryStore(driver).save_nodes(
+        [FACT, second], relations, SOURCE, "e", {"f1": [1, 0], "f2": [0, 1]}, PROFILE
+    )
+    edges = [p for q, p in driver.committed if "CREATE (a)-[r:" in q]
+    assert [(p["from_node_id"], p["to_node_id"]) for p in edges] == [
+        (result["fact_ids"]["f1"], "older-a"),
+        ("older-b", result["fact_ids"]["f2"]),
+    ]
+    assert len([q for q, _ in driver.committed if "CREATE (e:CaptureEvent" in q]) == 1
+    assert not driver.outside
+
+
+@pytest.mark.parametrize("fail_at", range(1, 11))
+def test_incoming_link_failure_rolls_back_entire_save(fail_at):
+    driver = Driver(fail_at=fail_at)
+    with pytest.raises(RuntimeError):
+        save(
+            driver,
+            [
+                graph.RelationInput(
+                    to_fact_key="f1", relation_with="older", relation_type="UPDATES"
+                )
+            ],
+        )
+    assert not driver.committed
+    assert not driver.outside
+
+
+@pytest.mark.parametrize("state", [None, "deleted"])
+def test_incoming_link_rejects_missing_or_deleted_existing_source(state):
+    driver = Driver(target=state)
+    with pytest.raises(common.MemoryError):
+        save(
+            driver,
+            [
+                graph.RelationInput(
+                    to_fact_key="f1", relation_with="older", relation_type="SUPPORTS"
+                )
+            ],
+        )
+    assert not driver.committed
+
+
+def test_incoming_link_replay_does_not_add_another_edge():
+    driver = Driver(duplicate=True)
+    assert (
+        save(
+            driver,
+            [
+                graph.RelationInput(
+                    to_fact_key="f1", relation_with="older", relation_type="SUPPORTS"
+                )
+            ],
+        )["status"]
+        == "duplicate"
+    )
+    assert not any("CREATE (a)-[r:" in query for query, _ in driver.committed)
+
+
+@pytest.mark.parametrize("link_type", sorted(graph.LINK_TYPES))
+def test_link_nodes_saves_only_requested_existing_relation(link_type):
+    driver = Driver()
+    result = graph.MemoryStore(driver).link_nodes(
+        [
+            graph.ExistingRelationInput(
+                "older-a", "older-b", link_type, "Later evidence."
+            )
+        ],
+        "test",
+        "event",
+    )
+    assert result["status"] == "saved"
+    assert result["created"] == 1 and result["reused"] == 0
+    writes = [(q, p) for q, p in driver.committed if "CREATE (a)-[r:" in q]
+    assert len(writes) == 1
+    assert writes[0][1]["from_node_id"] == "older-a"
+    assert writes[0][1]["to_node_id"] == "older-b"
+    assert writes[0][1]["updates"] == (link_type == "UPDATES")
+    assert any("CREATE (e:LinkEvent" in q for q, _ in driver.committed)
+    assert not any(
+        "CREATE (n:Memory)" in q or "EmbeddingGeneration" in q
+        for q, _ in driver.committed
+    )
+    assert not driver.outside
+
+
+@pytest.mark.parametrize("fail_at", range(1, 6))
+def test_link_nodes_failure_rolls_back_batch_and_marker(fail_at):
+    driver = Driver(fail_at=fail_at)
+    with pytest.raises(RuntimeError):
+        graph.MemoryStore(driver).link_nodes(
+            [graph.ExistingRelationInput("a", "b", "SUPPORTS")], "test", "event"
+        )
+    assert not driver.committed
+
+
+def test_link_nodes_second_edge_failure_rolls_back_first_edge():
+    driver = Driver(fail_at=6)
+    with pytest.raises(RuntimeError):
+        graph.MemoryStore(driver).link_nodes(
+            [
+                graph.ExistingRelationInput("a", "b", "SUPPORTS"),
+                graph.ExistingRelationInput("b", "c", "EXTENDS"),
+            ],
+            "test",
+            "event",
+        )
+    assert not driver.committed
+
+
+@pytest.mark.parametrize("state", [None, "deleted"])
+def test_link_nodes_rejects_missing_or_deleted_endpoints(state):
+    driver = Driver(target=state)
+    with pytest.raises(common.MemoryError):
+        graph.MemoryStore(driver).link_nodes(
+            [graph.ExistingRelationInput("a", "b", "SUPPORTS")], "test", "event"
+        )
+    assert not driver.committed
+
+
+def test_link_nodes_reuses_exact_existing_link_without_changing_evidence():
+    driver = Driver(existing_links=[{"link_id": "existing", "from_node_id": "a"}])
+    result = graph.MemoryStore(driver).link_nodes(
+        [graph.ExistingRelationInput("a", "b", "SUPPORTS", "New evidence.")],
+        "test",
+        "event",
+    )
+    assert result == {
+        "status": "saved",
+        "link_ids": ["existing"],
+        "created": 0,
+        "reused": 1,
+    }
+    assert not any(
+        "CREATE (a)-[r:" in q or "SET r.evidence" in q for q, _ in driver.committed
+    )
+
+
+def test_link_nodes_rejects_existing_reverse_copy():
+    driver = Driver(existing_links=[{"link_id": "existing", "from_node_id": "b"}])
+    with pytest.raises(common.MemoryError, match="reverse"):
+        graph.MemoryStore(driver).link_nodes(
+            [graph.ExistingRelationInput("a", "b", "SUPPORTS")], "test", "event"
+        )
+    assert not driver.committed
+
+
+def test_link_nodes_replay_does_not_recreate_deleted_links():
+    driver = Driver(link_duplicate=True, target="deleted")
+    result = graph.MemoryStore(driver).link_nodes(
+        [graph.ExistingRelationInput("a", "b", "SUPPORTS")], "test", "event"
+    )
+    assert result == {"status": "duplicate", "link_ids": ["saved-link"]}
+    assert not any("CREATE (a)-[r:" in q for q, _ in driver.committed)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"from_node_id": "a", "to_node_id": "a", "relation_type": "SUPPORTS"},
+        {"from_node_id": "", "to_node_id": "b", "relation_type": "SUPPORTS"},
+        {"from_node_id": "a", "to_node_id": "b", "relation_type": "CUSTOM"},
+        {
+            "from_node_id": "a",
+            "to_node_id": "b",
+            "relation_type": "SUPPORTS",
+            "evidence": "token: private",
+        },
+    ],
+)
+def test_link_nodes_rejects_invalid_input_before_database(fields, monkeypatch):
+    payload = {"harness": "test", "event_id": "event", "relations": [fields]}
+    monkeypatch.setattr(memory.sys, "stdin", io.StringIO(json.dumps(payload)))
+    driver = Mock(side_effect=AssertionError("must not open database"))
+    monkeypatch.setattr(memory, "_driver", driver)
+    with pytest.raises(common.MemoryError):
+        memory.cmd_link_nodes(SimpleNamespace(input=None))
+    driver.assert_not_called()
+
+
+def test_link_nodes_rejects_reverse_pair_in_one_batch():
+    driver = Driver()
+    with pytest.raises(common.MemoryError, match="duplicate"):
+        graph.MemoryStore(driver).link_nodes(
+            [
+                graph.ExistingRelationInput("a", "b", "SUPPORTS"),
+                graph.ExistingRelationInput("b", "a", "SUPPORTS"),
+            ],
+            "test",
+            "event",
+        )
+    assert not driver.committed
+
+
+def test_link_nodes_command_needs_no_embedding_service(monkeypatch):
+    payload = {
+        "harness": "test",
+        "event_id": "event",
+        "relations": [
+            {"from_node_id": "a", "to_node_id": "b", "relation_type": "RELATED_TO"}
+        ],
+    }
+    store = graph.MemoryStore(Driver())
+    store.close = Mock()
+    store.ensure_schema = Mock()
+    monkeypatch.setattr(memory.sys, "stdin", io.StringIO(json.dumps(payload)))
+    monkeypatch.setattr(memory, "_driver", Mock())
+    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
+    embedding = Mock(side_effect=AssertionError("must not embed"))
+    monkeypatch.setattr(memory, "_embed", embedding)
+    assert memory.cmd_link_nodes(SimpleNamespace(input=None))["created"] == 1
+    embedding.assert_not_called()
+    store.close.assert_called_once()
+
+
+def test_find_keeps_both_endpoints_of_incoming_links():
+    driver = MagicMock()
+    driver.session.return_value.__enter__.return_value.run.return_value = Result(
+        [
+            {
+                "node": {"node_id": "new", graph.vector_property(GEN): [1, 0]},
+                "score": 1,
+                "sources": [],
+                "relations": [
+                    {
+                        "relation_with": "older",
+                        "relation_type": "SUPPORTS",
+                        "from_node_id": "older",
+                        "to_node_id": "new",
+                    }
+                ],
+            }
+        ]
+    )
+    row = graph.MemoryStore(driver).find([1, 0], 10, GEN)[0]
+    assert row["relations"][0]["from_node_id"] == "older"
+    assert row["relations"][0]["to_node_id"] == "new"
+    query = driver.session.return_value.__enter__.return_value.run.call_args.args[0]
+    assert "(node)-[r]-(other:Memory)" in query
+
+
+def test_export_keeps_link_replay_markers(tmp_path):
+    driver = MagicMock()
+    tx = Mock()
+    tx.run.side_effect = lambda query: (
+        Result([{"item": {"event_id": "later-event"}}])
+        if "LinkEvent" in query
+        else Result()
+    )
+    driver.session.return_value.__enter__.return_value.execute_read.side_effect = (
+        lambda callback: callback(tx)
+    )
+    destination = tmp_path / "export.json"
+    graph.MemoryStore(driver).export(str(destination))
+    assert json.loads(destination.read_text())["link_markers"] == [
+        {"event_id": "later-event"}
+    ]

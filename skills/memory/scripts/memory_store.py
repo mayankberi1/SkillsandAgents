@@ -39,8 +39,17 @@ class FactInput:
 
 @dataclass
 class RelationInput:
-    from_fact_key: str
-    relation_with: str
+    from_fact_key: str = ""
+    relation_with: str = ""
+    relation_type: str = ""
+    evidence: str = ""
+    to_fact_key: str = ""
+
+
+@dataclass
+class ExistingRelationInput:
+    from_node_id: str
+    to_node_id: str
     relation_type: str
     evidence: str = ""
 
@@ -91,15 +100,19 @@ def validate_relations(relations: list[RelationInput], fact_keys: set[str]) -> N
     seen = set()
     for relation in relations:
         for key, value in asdict(relation).items():
-            check_text(value, required=key != "evidence")
-        if (
-            relation.relation_type not in LINK_TYPES
-            or relation.from_fact_key not in fact_keys
-        ):
+            check_text(value, required=key in {"relation_with", "relation_type"})
+        if bool(relation.from_fact_key) == bool(relation.to_fact_key):
+            raise StoreError(
+                "invalid_relation: use exactly one of from_fact_key or to_fact_key."
+            )
+        new_key = relation.from_fact_key or relation.to_fact_key
+        if relation.relation_type not in LINK_TYPES or new_key not in fact_keys:
             raise StoreError("invalid_relation: unknown fact key or relation type.")
-        pair = (relation.from_fact_key, relation.relation_with)
+        pair = (new_key, relation.relation_with)
         if pair in seen:
-            raise StoreError("invalid_relation: duplicate relation pair.")
+            raise StoreError(
+                "invalid_relation: duplicate relation pair, including a reverse copy."
+            )
         seen.add(pair)
 
 
@@ -138,6 +151,53 @@ def validate_capture(facts, relations, source, event_id) -> None:
             raise StoreError(
                 "invalid_input: event_time needs a date, time, and time zone."
             ) from exc
+
+
+def validate_existing_relations(
+    relations: list[ExistingRelationInput], harness: str, event_id: str
+) -> None:
+    check_text(harness, required=True)
+    check_text(event_id, required=True)
+    if not relations or len(relations) > 1000:
+        raise StoreError("invalid_relation: provide 1 to 1000 relations.")
+    seen = set()
+    for relation in relations:
+        for key, value in asdict(relation).items():
+            check_text(value, required=key != "evidence")
+        if (
+            relation.relation_type not in LINK_TYPES
+            or relation.from_node_id == relation.to_node_id
+        ):
+            raise StoreError("invalid_relation: unknown type or self link.")
+        pair = tuple(sorted((relation.from_node_id, relation.to_node_id)))
+        if pair in seen:
+            raise StoreError(
+                "invalid_relation: duplicate relation pair, including a reverse copy."
+            )
+        seen.add(pair)
+
+
+def _create_relation(
+    tx, from_id: str, to_id: str, relation_type: str, evidence: str
+) -> str:
+    link_id = str(uuid.uuid4())
+    row = tx.run(
+        "MATCH (a:Memory {node_id: $from_node_id}), (b:Memory {node_id: $to_node_id}) "
+        "WHERE a.status IN ['active', 'superseded'] AND b.status IN ['active', 'superseded'] "
+        f"CREATE (a)-[r:{relation_type}]->(b) "
+        "SET r.link_id = $link_id, r.evidence = $evidence, r.created_on = $created "
+        "FOREACH (_ IN CASE WHEN $updates THEN [1] ELSE [] END | SET b.status = 'superseded') "
+        "RETURN r.link_id AS id",
+        from_node_id=from_id,
+        to_node_id=to_id,
+        link_id=link_id,
+        evidence=evidence,
+        created=_now(),
+        updates=relation_type == "UPDATES",
+    ).single()
+    if not row:
+        raise StoreError("invalid_relation: a node is missing or deleted.")
+    return link_id
 
 
 def vector_property(generation: str) -> str:
@@ -179,10 +239,11 @@ class MemoryStore:
                 session.run(
                     f"CREATE CONSTRAINT IF NOT EXISTS FOR (n:{label}) REQUIRE n.{field} IS UNIQUE"
                 ).consume()
-            session.run(
-                "CREATE CONSTRAINT IF NOT EXISTS FOR (e:CaptureEvent) "
-                "REQUIRE (e.harness, e.event_id) IS UNIQUE"
-            ).consume()
+            for label in ("CaptureEvent", "LinkEvent"):
+                session.run(
+                    f"CREATE CONSTRAINT IF NOT EXISTS FOR (e:{label}) "
+                    "REQUIRE (e.harness, e.event_id) IS UNIQUE"
+                ).consume()
 
     def ensure_vector_index(self, generation: str, size: int) -> None:
         prop = vector_property(generation)
@@ -260,7 +321,9 @@ class MemoryStore:
                     id=relation.relation_with,
                 ).single()
                 if not row or row["status"] not in {"active", "superseded"}:
-                    raise StoreError("invalid_relation: target is missing or deleted.")
+                    raise StoreError(
+                        "invalid_relation: existing node is missing or deleted."
+                    )
             stored = tx.run(
                 "MATCH (g:EmbeddingGeneration {generation: $generation}) RETURN properties(g) AS profile",
                 generation=profile["generation"],
@@ -305,21 +368,15 @@ class MemoryStore:
                     source=source_values,
                 ).consume()
             for relation in relations:
-                row = tx.run(
-                    f"MATCH (a:Memory {{node_id: $new}}), (b:Memory {{node_id: $old}}) "
-                    f"CREATE (a)-[r:{relation.relation_type}]->(b) "
-                    "SET r.link_id = $link_id, r.evidence = $evidence, r.created_on = $created "
-                    "FOREACH (_ IN CASE WHEN $updates THEN [1] ELSE [] END | SET b.status = 'superseded') "
-                    "RETURN r.link_id AS id",
-                    new=ids[relation.from_fact_key],
-                    old=relation.relation_with,
-                    link_id=str(uuid.uuid4()),
-                    evidence=relation.evidence,
-                    created=_now(),
-                    updates=relation.relation_type == "UPDATES",
-                ).single()
-                if not row:
-                    raise StoreError("invalid_relation: target changed during save.")
+                new_id = ids[relation.from_fact_key or relation.to_fact_key]
+                from_id, to_id = (
+                    (new_id, relation.relation_with)
+                    if relation.from_fact_key
+                    else (relation.relation_with, new_id)
+                )
+                _create_relation(
+                    tx, from_id, to_id, relation.relation_type, relation.evidence
+                )
             tx.run(
                 "CREATE (e:CaptureEvent {harness: $harness, event_id: $event, status: 'saved', "
                 "created_on: $created})",
@@ -335,6 +392,69 @@ class MemoryStore:
 
         with self._session() as session:
             return session.execute_write(save)
+
+    def link_nodes(
+        self, relations: list[ExistingRelationInput], harness: str, event_id: str
+    ) -> dict:
+        validate_existing_relations(relations, harness, event_id)
+
+        def link(tx):
+            _lock(tx)
+            previous = tx.run(
+                "MATCH (e:LinkEvent {harness: $harness, event_id: $event_id}) RETURN e.link_ids AS link_ids",
+                harness=harness,
+                event_id=event_id,
+            ).single()
+            if previous:
+                return {"status": "duplicate", "link_ids": list(previous["link_ids"])}
+            ids = []
+            created = 0
+            for relation in relations:
+                existing = list(
+                    tx.run(
+                        f"MATCH (a:Memory {{node_id: $from_id}})-[r:{relation.relation_type}]-(b:Memory {{node_id: $to_id}}) "
+                        "WHERE a.status IN ['active', 'superseded'] AND b.status IN ['active', 'superseded'] "
+                        "RETURN r.link_id AS link_id, startNode(r).node_id AS from_node_id",
+                        from_id=relation.from_node_id,
+                        to_id=relation.to_node_id,
+                    )
+                )
+                if any(
+                    row["from_node_id"] != relation.from_node_id for row in existing
+                ):
+                    raise StoreError(
+                        "invalid_relation: a reverse link of this type already exists."
+                    )
+                if existing:
+                    ids.append(existing[0]["link_id"])
+                else:
+                    ids.append(
+                        _create_relation(
+                            tx,
+                            relation.from_node_id,
+                            relation.to_node_id,
+                            relation.relation_type,
+                            relation.evidence,
+                        )
+                    )
+                    created += 1
+            tx.run(
+                "CREATE (e:LinkEvent {harness: $harness, event_id: $event_id, link_ids: $ids, "
+                "status: 'saved', created_on: $created_on})",
+                harness=harness,
+                event_id=event_id,
+                ids=ids,
+                created_on=_now(),
+            ).consume()
+            return {
+                "status": "saved",
+                "link_ids": ids,
+                "created": created,
+                "reused": len(ids) - created,
+            }
+
+        with self._session() as session:
+            return session.execute_write(link)
 
     def snapshot(self) -> tuple[int, list[dict]]:
         def read(tx):
@@ -399,9 +519,10 @@ class MemoryStore:
                 "WHERE node.status = 'active' "
                 "OPTIONAL MATCH (node)-[:SUPPORTED_BY]->(s:SourceRef) "
                 "WITH node, score, collect(DISTINCT properties(s)) AS sources "
-                "OPTIONAL MATCH (node)-[r]->(other:Memory) WHERE other.status <> 'deleted' "
+                "OPTIONAL MATCH (node)-[r]-(other:Memory) WHERE other.status <> 'deleted' "
                 "RETURN properties(node) AS node, score, sources, "
-                "[link IN collect({relation_with: other.node_id, relation_type: type(r), evidence: r.evidence}) "
+                "[link IN collect({relation_with: other.node_id, relation_type: type(r), evidence: r.evidence, "
+                "from_node_id: startNode(r).node_id, to_node_id: endNode(r).node_id}) "
                 "WHERE link.relation_with IS NOT NULL] AS relations ORDER BY score DESC",
                 index="memory_" + generation,
                 limit=limit,
@@ -467,6 +588,7 @@ class MemoryStore:
                 "sources": "MATCH (n:Memory)-[:SUPPORTED_BY]->(s:SourceRef) WHERE n.status <> 'deleted' "
                 "RETURN {node_id: n.node_id, source: properties(s)} AS item",
                 "markers": "MATCH (e:CaptureEvent) RETURN properties(e) AS item",
+                "link_markers": "MATCH (e:LinkEvent) RETURN properties(e) AS item",
                 "generations": "MATCH (g:EmbeddingGeneration) RETURN properties(g) AS item",
                 "state": "MATCH (s:MemoryState) RETURN properties(s) AS item",
             }

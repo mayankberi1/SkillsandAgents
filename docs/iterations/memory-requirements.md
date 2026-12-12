@@ -3,9 +3,9 @@
 Date: 2026-12-11  
 Epic: EP-05 scope 10  
 Feature: BL-039 scope 10  
-Requirements: revision 10  
+Requirements: revision 11
 Backlog: revision 245, approved under queue revision 26  
-Stage: revision 10 approved as APR-MEM-SD-009; implementation is under review
+Stage: revision 11 records the user-approved direction and later-link extension; implementation is under review
 
 ## Goal
 
@@ -24,8 +24,8 @@ Save selected, sourced facts from connected Deep Agents and OpenCode chats as no
 - Keep full messages and tool results only while the current operation runs. Save facts and source references, not full event content.
 - Keep facts until the user deletes them. Do not delete the source from its original app.
 - Store the fact as a node with `what`, `why`, `who`, `when`, and `how` fields, plus source, time, confidence, state, and vector details.
-- Store `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO` links from the new node to an earlier node.
-- When the model saves an `updates` link, mark the earlier node as superseded automatically. Keep the old node and its source for history.
+- Store `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO` links in either direction between a new node and a retrieved existing node.
+- When the model saves an `updates` link, mark its target as superseded automatically, regardless of when that node was stored. Keep the old node and its source for history.
 - Keep both nodes active for `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO`. Search may follow every link in either direction.
 - Keep readable export and database backup paths.
 - Let the user request Neo4j installation and setup. Show the full plan and wait for the user's confirmation before system changes.
@@ -61,7 +61,7 @@ Save selected, sourced facts from connected Deep Agents and OpenCode chats as no
 - Add `SUPPORTS`: a new fact supports an earlier fact. Keep both active.
 - Add `CONTRADICTS`: a new fact conflicts with an earlier fact. Keep both active and retain both sources.
 - Add `RELATED_TO`: connect facts that have a useful relation without a derivation, extension, update, support, or conflict.
-- Keep links directed from the new node to the earlier node. Allow graph search in either direction.
+- Keep the direction chosen by the fact relationship, either new-to-existing or existing-to-new. Do not add a mirror edge for traversal.
 - Keep broad conflict analysis in BL-050. These links record model-supported relations; they do not resolve conflicts.
 
 ## Approved additions in scope 10
@@ -88,11 +88,11 @@ Save selected, sourced facts from connected Deep Agents and OpenCode chats as no
 | MEM-07 | Each harness calls the independent Memory skill for every user message. It passes the message text and available source reference. It also passes delegated messages when its instructions expose them. Report when a harness does not pass a message or source. | Read the harness instructions and confirm they require a Memory call for every user message. Check that the skill accepts the message text and source reference. Record that delegated messages remain unavailable unless the harness passes them. |
 | MEM-08 | Accept `message_text` from the harness. Have the running model propose useful facts and supported links to existing nodes returned by the first prompt search. Pass both proposals to one `save_nodes` call. Save only proposals that pass Memory validation. Do not save a question, joke, temporary detail, or unsupported guess as a durable fact. | Call the skill with a direct fact, a question, a temporary detail, and an unsupported claim. Confirm that the model returns structured fact and relation proposals, links use returned existing nodes, and only valid durable facts save. |
 | MEM-09 | Store each fact as a node. Include `what`, `why`, `who`, `when`, and `how` when the source provides them. Store source references, learned time, confidence, current state, and vector model details. | Read saved records and confirm fields match the source. Confirm that missing source fields remain empty instead of guessed. |
-| MEM-10 | Store directed `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO` links from new nodes to earlier nodes. Keep all six links searchable in both directions. Only `UPDATES` marks the earlier node superseded; other links keep both nodes active. | Save a new fact for each link type. Check the link direction and type. Confirm `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO` keep both nodes active. For `UPDATES`, confirm the new node is current and the old node is superseded. |
+| MEM-10 | Store directed `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO` links between new nodes and retrieved existing nodes in either direction, without automatic reverse copies. Keep all six links searchable in both directions. Only `UPDATES` marks the link target superseded; other links keep both nodes active. | Save a new fact for each link type. Check the link direction and type. Confirm `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO` keep both nodes active. For `UPDATES`, confirm the chosen target is superseded and the source state is unchanged by that link. |
 | MEM-11 | Keep the source reference and time with every saved fact. Do not save full messages, full tool results, passwords, tokens, or payment numbers. | Inspect the database after sample events that contain each excluded data type. Confirm the fact and source reference remain, while the excluded content does not. |
 | MEM-12 | Keep one result when an app sends the same event more than once. Do not restore a deleted fact when an old event is replayed. | Process one event twice, delete its fact, then replay the event. Confirm one result before deletion and no active result after deletion. |
 | MEM-13 | Let the user find, correct, and delete saved facts from either supported app. A correction creates a new sourced node and keeps the earlier node as superseded. A deletion hides the fact from active use and does not delete the original source. | Save in Deep Agents. Find and correct the fact in OpenCode. Verify it in Deep Agents. Delete it in one app and confirm neither app returns it as active. Check that the original source remains. |
-| MEM-14 | Store the shared graph in one local Neo4j Community database. Create vectors, then save new nodes, source references, replay markers, relations, and `UPDATES` state changes in one database transaction. Use node IDs returned by the first prompt search as relation targets. Commit all database writes together or commit none. | Cause vector creation to fail and confirm no database writes occur. Cause the database transaction to fail and confirm no node, relation, vector, source link, event marker, or status change remains. Retry the same event and confirm one complete set of nodes and relations. |
+| MEM-14 | Store the shared graph in one local Neo4j Community database. Create vectors, then save new nodes, source references, replay markers, relations, and `UPDATES` state changes in one database transaction. Use node IDs returned by the first prompt search as existing relation endpoints. Commit all database writes together or commit none. | Cause vector creation to fail and confirm no database writes occur. Cause the database transaction to fail and confirm no node, relation, vector, source link, event marker, or status change remains. Retry the same event and confirm one complete set of nodes and relations. |
 | MEM-15 | Keep the database on the user's computer. Keep database credentials out of chat, command arguments, and logs. | Check the database bind address, credential store, command arguments, and logs. Confirm that another computer cannot connect to Neo4j. |
 | MEM-16 | Let the user export readable records and back up the database. Exports and backups keep links, sources, and replay markers. | Export and restore generated records. Confirm that IDs, links, source references, deletion markers, and states match. |
 | MEM-17 | Report database, model, source, or write failures clearly. Do not report a fact or link as saved when its transaction did not commit. | Cause each failure. Confirm a safe error and no partial writes within the transaction. Confirm that a failed combined save reports that neither facts nor relations were saved. |
@@ -139,3 +139,9 @@ BL-049 will define the starting-node count, search depth input, context budget, 
 **Approval — 2026-12-11:** The user approved requirements revision 9. This allows the approved design to guide iteration planning. It does not approve implementation, installation, or live app access.
 
 **Earlier approvals:** The user approved BL-039 scope 8 and requirements revision 4 as APR-MEM-BL-003, then approved scope 9 and requirements revision 6 as APR-MEM-BL-004. Requirements revision 5 recorded the approved two-transaction capture sequence. These decisions remain in force except where revision 6 adds three link types and revision 7 adds confirmed setup.
+
+## Approved extension — 2026-12-12
+
+The user approved either-direction links within the same atomic `save_nodes` call, with no duplicate reverse copies. Exactly one of `from_fact_key` or `to_fact_key` names the new fact; `relation_with` names the existing node. `UPDATES` supersedes the actual target of the chosen direction. This replaces insertion-order wording about which node is superseded. All six link types and event replay protection remain required.
+
+The user also requested `link_nodes` for later links between saved nodes. It accepts source and target node IDs, type/evidence, harness, and event ID; stores the batch and its replay marker atomically; creates no fact or vector; reuses an identical existing edge; and rejects a reverse copy of the same type. Initial known links must still save with their new facts. Both commands reject self/duplicate or ambiguous pairs as applicable before writes. Find/export must preserve direction and link replay markers. This adds no permission for direct model/database access.
