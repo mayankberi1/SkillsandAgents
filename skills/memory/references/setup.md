@@ -90,14 +90,9 @@ Setup returns `operation`, `code`, `error`, and `next_step` with a nonzero exit 
 `remove_links --relation-type TYPE` removes fact links of the selected known type from the configured database. The type is required; no default removes all types. Omit `--node-id` to select all nodes, or repeat it for at least two distinct nodes to restrict both link endpoints to that set. Memories, sources, node status, other types, and successful event markers remain unchanged. Existing exports stay unchanged, and the retained event markers prevent replay from restoring removed links.
 
 
-## Hierarchy setup
-
-Use `set_parents` to assign parent IDs. It changes no fact text, vector, or semantic link. `search_context` follows the assigned hierarchy without a centre-node check.
-
-
 ## Fact-text upgrade
 
-New nodes store `fact` as the claim; the five question words guide the model, not separate database properties. Older five-field records remain intact, and normal reads fold their nonempty qualifiers into the displayed fact text. Legacy inputs remain accepted for compatibility, but new inputs should use fact only.
+Nodes store `fact` as the claim. The five question words guide the model; they are not database properties.
 
 This format uses embedding template 2. Existing template-1 vectors remain readable. `status` reports pending_rebuild and capture returns reembed_required until a supported rebuild completes:
 
@@ -108,5 +103,3 @@ uv run --script scripts/memory.py reembed
 If the database is empty and reembed returns no_facts, run `config set-embedding --base-url URL --model MODEL` with the existing endpoint/model to stage the current format, then save the first fact. No old vectors need rebuilding in that case.
 
 The rebuild uses the configured embedding model and endpoint, preserves old vector properties/indexes, and switches the active version only after the full new set commits. Do not delete old fields or bypass the skill. Normal reads expose only the active `vector` alias; raw export and internal storage retain version fields. No rebuild or data rewrite is performed by installing these instructions.
-
-Parent assignments use parent ID lists and can have several parents and children. Use set_parents for a full intended parent set; an empty list detaches it. Semantic remove_links does not edit hierarchy; use set_parents for that.

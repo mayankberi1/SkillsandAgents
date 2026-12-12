@@ -193,3 +193,7 @@ A node can have several parents and children, with no cycles. Accept saved paren
 New nodes store one claim in fact and do not store separate what/why/who/when/how fields. Those words instruct the model to include relevant supported details in that claim. Legacy input/record qualifiers are folded into fact text instead of lost. Identity v2 uses normalized final text and can reuse prior keys/records. Preserve source/status/created-on metadata.
 
 The user chose vector-only normal output while retaining versioned database fields. Normal reads hide internal vector_gen properties and expose only vector; context still omits arrays and raw exports retain version data. Use text template2 and require safe reembed before capture into a template1 generation. Old reads remain available until the new vector set commits. No model or live-data operation is authorized by the source change.
+
+## Current directed link requirement
+
+Memory has no parent or child fields. The five directed fact links are the only links between memories. Search starts from vector matches and follows outgoing and incoming links in separate passes without changing direction. Omitted depth means full traversal. A save can link two new facts or a new and saved fact in one transaction. No porting, migration, or compatibility path is required.

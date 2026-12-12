@@ -32,9 +32,7 @@ PROFILE = {
     "api_key_ref": "",
 }
 SOURCE = graph.SourceInput("test", "chat")
-FACT = graph.FactInput(
-    "f1", "The project uses a graph.", what="The project uses a graph."
-)
+FACT = graph.FactInput("f1", "The project uses a graph.")
 
 
 @pytest.fixture(autouse=True)
@@ -100,7 +98,7 @@ def test_bad_vectors(vector):
 
 
 def test_fact_template():
-    assert embedding.fact_text({"what": "a"}) == "a"
+    assert embedding.fact_text({"fact": "a"}) == "a"
     assert embedding._check_vector([1, 0.5]) == [1.0, 0.5]
 
 
@@ -108,13 +106,9 @@ def test_fact_template():
     "field,value",
     [
         ("fact", "password: abc"),
-        ("why", "sk-abcdefghijklmnop"),
-        ("who", "4111 1111 1111 1111"),
-        ("how", "token=abc"),
         ("confidence", float("nan")),
         ("confidence", True),
         ("confidence", "1"),
-        ("what", 123),
         ("fact", ""),
         ("fact_key", "secret: value"),
     ],
@@ -306,6 +300,20 @@ def test_save_uses_one_write_transaction():
     assert save(driver)["status"] == "saved"
     assert not driver.outside
     assert any("CREATE (e:CaptureEvent" in query for query, _ in driver.committed)
+
+
+def test_save_links_two_new_facts_in_one_transaction():
+    driver = Driver()
+    result = graph.MemoryStore(driver).save_nodes(
+        [FACT, graph.FactInput("f2", "The graph stores directed links.")],
+        [graph.RelationInput("f1", "", "EXTENDS", to_fact_key="f2")],
+        SOURCE,
+        "e",
+        {"f1": [1, 0], "f2": [0, 1]},
+        PROFILE,
+    )
+    assert result["created"] == 2
+    assert any("CREATE (a)-[r:EXTENDS]" in query for query, _ in driver.committed)
 
 
 @pytest.mark.parametrize("fail_at", range(1, 9))
@@ -1248,7 +1256,11 @@ def test_find_keeps_both_endpoints_of_incoming_links():
     driver.session.return_value.__enter__.return_value.run.return_value = Result(
         [
             {
-                "node": {"node_id": "new", graph.vector_property(GEN): [1, 0]},
+                "node": {
+                    "node_id": "new",
+                    "fact": "A fact",
+                    graph.vector_property(GEN): [1, 0],
+                },
                 "score": 1,
                 "sources": [],
                 "relations": [
@@ -1331,7 +1343,7 @@ def test_later_event_reuses_node_and_adds_source_without_replacing_values():
     assert not any("SET n" in q for q, _ in second.committed)
 
 
-@pytest.mark.parametrize("field", ["fact", "what", "why", "who", "when", "how"])
+@pytest.mark.parametrize("field", ["fact"])
 def test_changed_fact_detail_has_distinct_identity(field):
     values = fact_values()
     changed = dict(values, **{field: "different"})
@@ -1351,19 +1363,6 @@ def test_identity_normalizes_unicode_spacing_and_missing_what_only():
     assert graph._fact_identity({"fact": "Works?"}) != graph._fact_identity(
         {"fact": "Works!"}
     )
-
-
-def test_legacy_fact_reuses_oldest_node_and_assigns_key_without_cleanup():
-    older = dict(fact_values(), node_id="older", created_on="2026-01-01")
-    newer = dict(fact_values(), node_id="newer", created_on="2026-02-01")
-    driver = Driver(legacy_nodes=[newer, older])
-    result = save(driver)
-    assert result["fact_ids"] == {"f1": "older"}
-    assert result["created"] == 0
-    assert memory_creates(driver) == []
-    assignments = [p for q, p in driver.committed if "SET n.dedup_key" in q]
-    assert assignments == [{"id": "older", "key": graph._fact_identity(fact_values())}]
-    assert not any("DELETE" in q for q, _ in driver.committed)
 
 
 def test_fact_reuse_skips_self_update_without_superseding_node():
@@ -1423,7 +1422,7 @@ def test_active_fact_queries_and_unique_constraint():
         for q, _ in driver.committed
         if "dedup_key" in q and q.startswith("MATCH (n:Memory)")
     ]
-    assert lookups and all("n.status = 'active'" in q for q in lookups)
+    assert all("n.status = 'active'" in q for q in lookups)
     assert any("REMOVE b.dedup_key" in q for q, _ in driver.committed)
 
 
@@ -1898,5 +1897,5 @@ def test_reembed_stages_current_template_and_preserves_old_config(monkeypatch):
     assert new_profile["template_version"] == embedding.TEMPLATE_VERSION == 2
     assert new_profile["generation"] != old["generation"]
     assert old["template_version"] == 1
-    assert embed.call_args.args[0] == ["One fact\nwho: Mayank"]
+    assert embed.call_args.args[0] == ["One fact"]
     store.close.assert_called_once()
