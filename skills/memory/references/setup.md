@@ -88,3 +88,8 @@ Setup returns `operation`, `code`, `error`, and `next_step` with a nonzero exit 
 
 
 `remove_links --relation-type TYPE` removes fact links of the selected known type from the configured database. The type is required; no default removes all types. Omit `--node-id` to select all nodes, or repeat it for at least two distinct nodes to restrict both link endpoints to that set. Use `RELATED_TO` to clean up old loose links. Memories, sources, node status, other types, and successful event markers remain unchanged. Existing exports stay unchanged, and the retained event markers prevent replay from restoring removed links.
+
+
+## Hierarchy setup
+
+`save_nodes` creates the indexed parent property as part of its normal schema check. Existing records have no inferred parent. Use the supported `set_parent` command for intended assignments; it changes no fact text, vector, or semantic link. `search_context` follows the assigned hierarchy without a centre-node check. This code change does not migrate existing data or require a new database/service.

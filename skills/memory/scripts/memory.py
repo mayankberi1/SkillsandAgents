@@ -38,6 +38,7 @@ from memory_store import (
     check_text,
     validate_capture,
     validate_existing_relations,
+    validate_search_options,
 )
 
 
@@ -202,8 +203,23 @@ def cmd_link_nodes(args) -> dict:
         store.close()
 
 
+def cmd_set_parent(args) -> dict:
+    payload = _payload(args, {"node_id", "parent_node_id"})
+    check_text(payload.get("node_id"), required=True)
+    check_text(payload.get("parent_node_id"), required=True)
+    store = MemoryStore(_driver())
+    try:
+        store.ensure_schema()
+        return store.set_parent(payload["node_id"], payload["parent_node_id"])
+    finally:
+        store.close()
+
+
 def cmd_find(args) -> dict:
     check_text(args.query, required=True)
+    validate_search_options(
+        getattr(args, "depth", None), getattr(args, "min_score", None)
+    )
     if not 1 <= args.limit <= 1000:
         raise MemoryError("invalid_input: limit must be from 1 to 1000.")
     store = MemoryStore(_driver())
@@ -213,6 +229,16 @@ def cmd_find(args) -> dict:
             config.get("embedding"), pending=config.get("pending_embedding")
         )
         vector = _embed([args.query], profile)[0]
+        if getattr(args, "command", "find") == "search_context":
+            return {
+                "results": store.search_context(
+                    vector,
+                    args.limit,
+                    profile["generation"],
+                    args.depth,
+                    args.min_score,
+                )
+            }
         return {"results": store.find(vector, args.limit, profile["generation"])}
     finally:
         store.close()
@@ -331,6 +357,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--query", required=True)
     p.add_argument("--limit", type=int, default=10)
     p.set_defaults(func=cmd_find)
+    p = sub.add_parser("search_context")
+    p.add_argument("--query", required=True)
+    p.add_argument("--limit", type=int, default=10)
+    p.add_argument("--depth", type=int)
+    p.add_argument("--min-score", type=float)
+    p.set_defaults(func=cmd_find)
+    p = sub.add_parser("set_parent")
+    p.add_argument("--input", help="JSON file; defaults to standard input.")
+    p.set_defaults(func=cmd_set_parent)
     p = sub.add_parser("remove_links")
     p.add_argument("--relation-type", required=True)
     p.add_argument(

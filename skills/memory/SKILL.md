@@ -21,13 +21,13 @@ If a step needs the user, give the exact steps for their OS, actual paths and co
 
 ## Create the user profile first
 
-After setup, follow [user-profile.md](references/user-profile.md) before saving ordinary memories. Use known identity and demographic details, ask for missing details, and save the profile node first. Reuse an existing profile. On an existing database, keep the earlier memories and establish the profile before further saves. This order depends on the model following these instructions; the Python commands do not enforce it.
+After setup, follow [user-profile.md](references/user-profile.md) before saving ordinary memories. Use one known identity or demographic fact for the first profile node. Ask for missing details and store each further detail as its own fact node. Reuse an existing profile. On an existing database, keep the earlier memories and establish the profile before further saves. This order depends on the model following these instructions; the Python commands do not enforce it.
 
 ## Capture facts
 
 1. Call the Memory skill for every user message. Pass the message text and the source reference when the harness provides one. Do not pass full tool results, passwords, tokens, or payment numbers.
 2. Complete the profile-first step above. Wait for a confirmed profile save or reuse before saving other facts. If profile storage is declined or cannot finish, continue the user's task without memory capture.
-3. Read the message text. Select durable facts only. Do not select questions, jokes, temporary details, or unsupported guesses. Leave unsupported detail fields empty. Do not guess.
+3. Read the message text. Select durable facts only. Each node must contain one small, independently stated fact. Split separate claims into separate nodes, including profile and demographic details. The `who`, `when`, `why`, and `how` fields qualify that one claim; they must not add unrelated claims. Do not select questions, jokes, temporary details, or unsupported guesses. Leave unsupported detail fields empty. Do not guess.
 4. Propose links between a new fact and an existing node returned by the first prompt search. Choose the direction from the meaning of the relationship. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`. Use `from_fact_key` for new-to-existing or `to_fact_key` for existing-to-new. Do not run another search for link targets.
 5. Prepare facts and all links supported by the current message together. Send one `save_nodes` call with the facts, relations, source, and event ID. Python validates every proposal, creates the vectors, and saves facts, vectors, sources, the replay marker, links, and any superseded states in one database transaction. All writes commit together or none. Do not save facts first and add their already-known links in a second call.
 6. If the model finds no supported facts to save or confirm, skip the save call. Do not force a save.
@@ -43,6 +43,9 @@ uv run --script scripts/memory.py save_nodes --input payload.json
 uv run --script scripts/memory.py link_nodes --input links.json
 uv run --script scripts/memory.py remove_links --relation-type TYPE
 uv run --script scripts/memory.py find --query "text" --limit 10
+uv run --script scripts/memory.py search_context --query "text" --limit 10
+uv run --script scripts/memory.py search_context --query "text" --limit 10 --depth 2 --min-score 0.8
+uv run --script scripts/memory.py set_parent --input parent.json
 uv run --script scripts/memory.py correct --input correction.json
 uv run --script scripts/memory.py delete --node-id NODE_ID
 uv run --script scripts/memory.py export --destination FILE
@@ -86,9 +89,9 @@ When setup is missing, pause the memory operation and follow the confirmed setup
 
 `correct` accepts the same payload with one fact, no supplied relations, and an added `node_id` for the old node. Keep the real source and a stable event ID for each correction.
 
-`fact_key` is unique inside one request. Each capture relation must supply exactly one of `from_fact_key` and `to_fact_key`, naming a fact in the request. `relation_with` is the existing node ID from the first search result in both forms. One pair may appear only once per request; a duplicate or reversed copy rejects the request before embedding. Missing detail fields stay empty strings. If `what` is empty, Python uses the supplied fact text. A source must include a harness name and conversation ID. If these are unavailable, report the gap and skip capture; do not invent a source.
+`fact_key` is unique inside one request. Each capture relation must supply exactly one of `from_fact_key` and `to_fact_key`, naming a fact in the request. `relation_with` is the existing node ID from the first search result in both forms. One pair may appear only once per request; a duplicate or reversed copy rejects the request before embedding. Each fact can supply `parent_node_id` for a saved parent, or `parent_fact_key` for a parent in the same request; never both. Parent assignments save with facts and links in the same transaction. Missing detail fields stay empty strings. If `what` is empty, Python uses the supplied fact text. A source must include a harness name and conversation ID. If these are unavailable, report the gap and skip capture; do not invent a source.
 
-BL-039 provides capture and explicit `find`. Search before each reply, graph expansion, and context compaction follow in BL-049. Until then, use targets from an explicit `find` result already available in this turn. Do not claim the full search flow is installed.
+Use `search_context` for context before a reply, then reuse those returned IDs for capture and links. `find` remains the immediate vector read. Follow [hierarchy.md](references/hierarchy.md) for parent fields, search parameters, and traversal rules. The command returns structured records; the model compacts relevant details when needed. Automatic harness execution and a script-enforced context budget remain outside this change.
 
 Do not create an automatic reverse link for the same connection. Link direction states meaning; a second link is not needed for the planned traversal in both directions. In particular, `new UPDATES old` must not produce `old UPDATES new`. A genuine relationship learned in a later message between existing facts may use a supported skill operation; it must not be a second step for links already known during the original capture. `UPDATES` supersedes its actual target, including a newly saved fact if an existing fact replaces it. Choose that direction from the facts, not from the order in which nodes were stored.
 

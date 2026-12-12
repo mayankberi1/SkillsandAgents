@@ -4,7 +4,7 @@ Run this flow after setup and before ordinary memory capture. Process an explici
 
 ## Check what is known
 
-Use saved profile records already available in context. A new profile starts its `fact` text with `User profile:`. Also recognize an older node that clearly contains the same user's profile; reuse it instead of creating a duplicate. Do not mistake another person's profile for the user's profile. If active profiles disagree, ask which is current instead of creating another one.
+Use saved profile records already available in context. The first profile fact starts its `fact` text with `User profile:`. Other profile details remain separate micro facts. Also recognize an older node that clearly contains the same user's profile; reuse it instead of creating a duplicate. Do not mistake another person's profile for the user's profile. If active profiles disagree, ask which is current instead of creating another one.
 
 If saved records do not establish whether a profile exists, use the supported `export` command to a new private temporary file. Read its `nodes` and source references to check for an active profile and whether memories already exist. Remove the temporary export after the check, including on failure. Do not print the full export. A vector search miss does not prove that no profile exists. If this check fails, report the error and pause memory capture.
 
@@ -23,14 +23,14 @@ Use the existing `FactInput` fields, not a new database object:
 | Field | Value |
 |---|---|
 | `fact_key` | `user_profile` within this request; this key is not a stored node ID. |
-| `fact` | Start with `User profile:` and include only known or supplied identity and demographic details. Omit unknown fields from the text. |
-| `what` | The same supported profile summary as `fact`, including its details, so the vector includes those details. |
+| `fact` | For the first profile node, start with `User profile:` and state one known identity or demographic fact. Store each additional detail in a separate fact node. |
+| `what` | The same one supported claim as `fact`, so the vector includes that claim. |
 | `who` | The user's known preferred name, or empty when it is unknown. |
 | `why`, `when`, `how` | Only source-supported details; otherwise empty. |
 | Source and event | Actual available source references and a stable event ID. Do not invent provenance for reused details. |
 
-Send a `save_nodes` request containing only the profile and any supported known relations. Wait for its confirmed result before sending ordinary facts. Keep the returned node ID. For two batches from the same message, use distinct stable event IDs such as `<message-id>:profile` and `<message-id>:facts`; reuse the same IDs on retries. Each batch keeps the source of its own facts. Do not combine an earlier pending message's source with the onboarding reply's source.
+Send a `save_nodes` request containing only the first profile fact and any supported known relations. Wait for its confirmed result before sending ordinary facts. Keep the returned node ID. For two batches from the same message, use distinct stable event IDs such as `<message-id>:profile` and `<message-id>:facts`; reuse the same IDs on retries. Each batch keeps the source of its own facts. Do not combine an earlier pending message's source with the onboarding reply's source.
 
-A partially completed profile can be the first node when the user skips some fields. After a confirmed save or reuse, do not repeat onboarding on every message. Recheck when the user changes or forgets the profile, or when its saved node is no longer valid. Do not invent facts to fill it. When an active profile exists, reuse it. For later changes, use `correct` with the profile's node ID and a full revised profile that preserves unchanged known details; do not create unrelated profile copies. Include profile context when it is relevant to the current task. Do not force a link from every memory to the profile.
+One known profile fact is enough to create the first node when other fields are skipped. If no identity or demographic fact is known, wait rather than invent a placeholder. Save later supplied demographic facts as separate nodes with suitable parent references. After a confirmed save or reuse, do not repeat onboarding on every message. Recheck when the user changes or forgets the profile, or when its saved node is no longer valid. Do not invent facts to fill it. When an active profile exists, reuse it. For later changes, use `correct` on the particular micro fact that changed and preserve its known parent reference. Do not replace every profile fact when one detail changes. Existing combined profile records are not automatically split or rewritten. Include profile context when it is relevant to the current task. Do not force a link from every memory to the profile.
 
 On a new empty database, the profile is the first saved Memory node. On an existing database, creation order cannot be changed: establish or reuse the profile before further ordinary saves, without deleting, reordering, or backdating existing records. This flow depends on the harness and model following the skill; it does not add a database constraint or change the Python API.

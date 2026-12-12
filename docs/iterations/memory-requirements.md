@@ -3,9 +3,9 @@
 Date: 2026-12-11  
 Epic: EP-05 scope 10  
 Feature: BL-039 scope 10  
-Requirements: revision 15
+Requirements: revision 16
 Backlog: revision 245, approved under queue revision 26  
-Stage: revision 15 adds the user-requested profile-first flow
+Stage: revision 16 adds directional hierarchy search and one fact per node
 
 ## Goal
 
@@ -167,6 +167,13 @@ The user's removal request supersedes RELATED_TO as an LLM choice. Offer only `D
 
 ## User profile first — 2026-12-12
 
-Before ordinary memory capture, establish one active user profile with known identity/demographic details. Use known or confirmed information and ask once for missing preferred name, location, timezone, language, and optional age range/pronouns. Allow fields to be skipped. Do not infer demographic data. Save a new profile alone as the first Memory node on an empty database, then wait for confirmation before ordinary saves. Reuse existing profiles and use sourced corrections for later changes. Honor profile deletion/refusal and continue the user's task without capture when profile storage is declined.
+Before ordinary memory capture, establish the first profile node with one known identity or demographic fact; store additional details as separate micro facts. Use known or confirmed information and ask once for missing preferred name, location, timezone, language, and optional age range/pronouns. Allow fields to be skipped. Do not infer demographic data. Save a new profile alone as the first Memory node on an empty database, then wait for confirmation before ordinary saves. Reuse the first profile fact and correct only the micro fact that changes. Honor profile deletion/refusal and continue the user's task without capture when profile storage is declined.
 
 For an existing database, reuse/create the profile before subsequent captures; do not rewrite history or delete old nodes. Use existing fields/commands with the stable `User profile:` prefix in `fact` and the supported demographic summary in `what` and actual source references. A private supported export can establish absence; vector misses cannot. Distinct stable event IDs keep profile and ordinary saves from suppressing each other. This is a skill/harness flow; no new database constraint, profile schema, or direct database access is introduced.
+
+
+## Directional hierarchy retrieval — 2026-12-12
+
+The user requests separate upward/downward traversal, with no centre/profile detection. A parent reference defines hierarchy independently of semantic relations. From each initial vector match, follow children downward and parents upward; do not turn downward at ancestors or expand semantic neighbors. No depth means full reachable traversal in each direction; zero means initial matches only. Allow an optional finite 0..1 score threshold on initial matches only and a maximum initial match count. Return unique stored node IDs, highest repeated seed score, origin roles, sources/status, and only links between returned nodes. Exclude vector arrays and deleted content from context. Direct semantic neighbors may be included once within the depth; old RELATED_TO links do not expand context.
+
+Save one independent fact per node. Parent metadata can use a saved ID or a same-batch fact key, never both, and commits with facts/links. Reject invalid endpoints and cycles. A separate set_parent operation assigns/moves existing parents without changing fact meaning or other links. Do not infer old hierarchy, rewrite combined nodes, or move children automatically. The CLI provides structured search_context results for model/harness use; automatic summarization/budget and live harness acceptance remain separate.

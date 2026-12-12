@@ -1,10 +1,10 @@
 # Memory solution design — BL-039 scope 10
 
 Date: 2026-12-11  
-Revision: 17
+Revision: 18
 Backlog: revision 245; approved queue revision 26  
-Requirements: [BL-039 revision 15](memory-requirements.md), user direction recorded 2026-12-12
-Status: revision 17 adds profile-first skill instructions
+Requirements: [BL-039 revision 16](memory-requirements.md), user direction recorded 2026-12-12
+Status: revision 18 implements separate directional hierarchy traversal
 
 ## Purpose
 
@@ -41,23 +41,23 @@ sequenceDiagram
     participant E as Embedding service
     participant G as Neo4j
     U->>H: User prompt
-    H->>P: search_context(prompt, top_k, depth, budget)
+    H->>P: search_context(query, limit, depth, min_score)
     P->>E: Create query vector
     E-->>P: Query vector
-    P->>G: Find close nodes and traverse links
+    P->>G: Find seeds; follow parents and children separately
     G-->>P: Nodes and sources
     P-->>H: Context and related node records
     H->>H: Prepare reply using prompt and memory context
     H->>P: save_nodes(facts, relations, source, event ID)
     P->>E: Embed accepted fact fields
     E-->>P: Fact vectors
-    P->>G: Save facts, vectors, sources, event marker, and relations in one transaction
+    P->>G: Save micro facts, parent references, vectors, sources, event marker, and relations together
     G-->>P: Fact IDs and saved relations
     H-->>U: Final reply
 ```
 
 1. The harness passes the new prompt and available source reference to `search_context` before the reply model answers.
-2. Python embeds the prompt, searches the closest active nodes, follows all five link types in both directions to the selected depth, and compacts the result to the context budget. It returns the context and the related node records, including node IDs and source references. BL-049 owns these search settings.
+2. The command embeds the safe query and selects active vector matches using the optional score threshold. It follows child and parent references separately to the selected depth, and includes direct semantic endpoints without expanding them. It returns structured context records for model compaction. It returns the context and the related node records, including node IDs and source references. BL-049 owns these search settings.
 3. The harness gives the original prompt and returned context to the model. The model uses both to prepare its reply. If search fails, it continues without memory and does not claim that it used memory.
 4. Before the final reply, the same model selects durable facts supported by the user's prompt and proposes links to suitable earlier nodes from the first search result. It passes both proposals and the source reference to one `save_nodes` call. It does not pass raw prompt text to Python for fact extraction.
 5. `save_nodes` accepts `facts`, `relations`, `source`, and `event_id`. Each fact has a unique request-local `fact_key` and has `what`, `why`, `who`, `when`, and `how`; include only details supported by the prompt and leave missing details empty. Each relation has exactly one of `from_fact_key` (new source) or `to_fact_key` (new target), `relation_with` (the existing node ID from the first search result), `relation_type`, and `evidence`. Example:
@@ -158,7 +158,7 @@ Commands: `config set-embedding`, `config set-embedding-key`, `status`, and `ree
 
 The model returns a concise `fact` and the five detail fields. It leaves unsupported details empty. `confidence` is the model's estimate that the fact follows from the message. Python creates `node_id`, `created_on`, `source_ref`, and the vector. `when` describes the fact; `event_time` describes the source message.
 
-Links can point from new to existing, or existing to new. Request-local fact keys distinguish new facts from saved node IDs. `SUPPORTS` means the new fact supports the earlier fact. `CONTRADICTS` means they conflict; keep both active. Only `UPDATES` supersedes the actual link target, regardless of when its node was stored. Search can traverse every link in either direction.
+Links can point from new to existing, or existing to new. Request-local fact keys distinguish new facts from saved node IDs. `SUPPORTS` means the new fact supports the earlier fact. `CONTRADICTS` means they conflict; keep both active. Only `UPDATES` supersedes the actual link target, regardless of when its node was stored. Hierarchy traversal uses parent references; semantic link direction does not define parenthood.
 
 In normal results, show the user's fields: node ID, fact, created time, status, relation targets and types, vector, and source reference. Store each generation's vector with its own index. Do not compare vectors from different generations. Neo4j documents vector indexes in Community Edition. [Neo4j vector indexes](https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/vector-indexes/).
 
@@ -180,7 +180,8 @@ The skill sends structured values. It does not send `message_text` to Python.
 |---|---|---|
 | `save_nodes` | `facts: list[FactInput]`, `relations: list[RelationInput]`, `source: SourceInput`, `event_id: str`. `FactInput` has request-local `fact_key`, `fact`, `what`, `why`, `who`, `when`, `how`, and `confidence`. `RelationInput` has optional `from_fact_key` and `to_fact_key` (exactly one), `relation_with` (the existing node ID), `relation_type`, and `evidence`. `SourceInput` has `harness`, `conversation_id`, optional `source_uri`, and optional `event_time`. | Checks inputs, creates vectors, then saves fact nodes, source links, event marker, relations, and `UPDATES` status changes in one database transaction. Any database write failure rolls back all of them. Returns the fact-key to node-ID map, created/reused and skipped-self-link counts, or event duplicate status. Does not accept the full message. |
 | `link_nodes` | `relations: list[ExistingRelationInput]`, `harness: str`, `event_id: str`. Each relation has `from_node_id`, `to_node_id`, `relation_type`, and optional `evidence`. | Validates saved endpoints and commits the requested link batch, update target states, and replay marker atomically. Reuses exact existing links and rejects reverse copies of the same type. Returns link IDs, created/reused counts, or duplicate status. Creates no memories or vectors. |
-| `search_context` (BL-049) | `query_text: str`, `top_k: int`, `graph_depth: int | None`, `context_budget: int`. | Before the reply, finds close nodes, follows all five link types in both directions to the chosen depth, and compacts the result. Returns context text and the related node records with IDs, facts, states, sources, and scores. The model uses these returned node IDs when it proposes links after capture; it does not run another search. An unset depth means unlimited traversal. |
+| `search_context` | `query_vector`, `limit`, `generation`, optional `graph_depth`, optional `min_score`. CLI takes query text and creates one vector. | Returns unique seed/ancestor/descendant/linked records with sources and origin roles. Separate parent/child traversals never change direction and have no centre check. No depth means unlimited; min_score filters only seeds. No vector arrays or automatic summarization. |
+| `set_parent` | `node_id`, `parent_node_id`. | Checks endpoints/cycles and assigns one parent under the existing write lock. Saves also accept parent_node_id or parent_fact_key in the fact input; their assignments commit atomically with capture. |
 | `configure_embedding` | `base_url: str`, `model: str`. | Checks and saves the endpoint and model. Returns whether vectors need rebuild. |
 | `set_embedding_key` | No parameters; prompts for a hidden key. | Saves the key in the OS keyring and returns success or a safe error. |
 | `reembed` | `base_url: str`, `model: str`. | Creates and checks vectors for the new model. Switches the active vector only when all checks pass. Returns progress. |
@@ -281,6 +282,15 @@ The skill and harness offer five meanings for model proposals. Keep `LINK_TYPES`
 
 ## Profile-first instructions — revision 17
 
-The skill and harness run `references/user-profile.md` after setup and before ordinary capture. Use available saved records or a private temporary supported export to establish whether the user's profile exists. Reuse an active profile or ask once for missing details, then submit one profile `FactInput` through `save_nodes` before other facts. Start a new profile's `fact` with `User profile:` and copy the supported summary into `what` so `fact_text` embeds the demographics; the request-local fact key is not a persistent lookup marker. Keep true source references and distinct stable event IDs for profile/ordinary batches. Await save success; preserve duplicate and unknown-commit retry rules.
+The skill and harness run `references/user-profile.md` after setup and before ordinary capture. Use available saved records or a private temporary supported export to establish whether the user's profile exists. Reuse an active profile or ask once for missing details, then submit one identity or demographic micro fact through `save_nodes` before other facts. Additional demographic claims have separate nodes. Start a new profile's `fact` with `User profile:` and copy that one supported claim into `what` so `fact_text` embeds it; the request-local fact key is not a persistent lookup marker. Keep true source references and distinct stable event IDs for profile/ordinary batches. Await save success; preserve duplicate and unknown-commit retry rules.
 
-Skipped details remain unknown. A refusal to store the profile pauses capture while the user's normal task continues. Deletion takes priority; do not recreate forgotten details from context. Use `correct` for later profile revisions, preserving other known details. New stores receive the profile first. Existing stores keep their creation history and establish the profile before new ordinary captures. No Python/schema/installer change, automatic historical migration, forced profile link, or new profile-storage service is needed. Enforcement remains in model/harness instructions.
+Skipped details remain unknown. A refusal to store the profile pauses capture while the user's normal task continues. Deletion takes priority; do not recreate forgotten details from context. Use `correct` only for the changed micro fact, preserving its known parent. New stores receive the profile first. Existing stores keep their creation history and establish the profile before new ordinary captures. No Python/schema/installer change, automatic historical migration, forced profile link, or new profile-storage service is needed. Enforcement remains in model/harness instructions.
+
+
+## Hierarchy/search implementation — revision 18
+
+FactInput adds optional `parent_node_id` and `parent_fact_key`, excluded from identity and mutually exclusive. validate_capture checks local references/cycles before embedding. save_nodes resolves IDs after creating/reusing nodes and calls the shared `_set_parent` before semantic links and event commit. Parent fields are not written before validation. `_set_parent` validates the chain under the existing state lock; explicit set_parent can move a node, while capture preserves a reused node's existing parent. Index parent_node_id for child lookup. No centre text/flag test exists.
+
+find keeps its existing contract and shares `_CONTEXT_QUERY`/`_node_results` with search_context. search_context calls find once, filters seeds by optional min_score, and runs independent downward and upward frontiers. Visited IDs prevent loops. Downward visits active children; upward allows explicitly marked superseded ancestors and stops naturally at no parent. It reads semantic endpoints only from seeds/descendants within depth, without recursive expansion or ancestor-side branch expansion. Results omit vectors, collapse repeated IDs, preserve highest seed scores, and filter links to returned nodes. A generic root seed can expand its full subtree just like any seed. No depth is a real unlimited traversal, not a hidden cap.
+
+memory.py adds search_context arguments and set_parent input using existing embedding/driver/error paths. Shared validate_search_options runs before embedding and for direct store calls. Skill/harness use search_context before replies and reuse results for subsequent capture. Each node holds one independent claim; source/detail qualifiers describe that claim. Existing combined data and unassigned hierarchy are not migrated. Graph reads are ordinary supported queries, not a claimed snapshot/concurrency proof. LLM compaction and broader BL-049 budget/installed-app acceptance remain open.
