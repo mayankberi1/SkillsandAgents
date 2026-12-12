@@ -188,7 +188,7 @@ Check potential parent duplicates through the existing context or a private supp
 
 ## Multiple parents and fact text — 2026-12-12
 
-A node can have several parents and children, with no cycles. Accept saved parent_node_ids and local parent_fact_keys lists together, deduplicate parent IDs, and store typed HAS_PARENT edges. Children are inverse links. Capture adds supported parents to a reused node. Explicit set_parents replaces its full set; empty means detach. Keep singular inputs/old parent properties readable for compatibility, with no broad live migration. Shared-ancestor paths must not be mistaken for cycles or duplicate returned nodes.
+A node can have several parents and children, with no cycles. Accept saved parent_node_ids and local parent_fact_keys lists together, deduplicate parent IDs, and store parent IDs on the child. Children are found from these IDs. Capture adds supported parents to a reused node. Explicit set_parents replaces its full set; empty means detach. Keep singular inputs/old parent properties readable for compatibility, with no broad live migration. Shared-ancestor paths must not be mistaken for cycles or duplicate returned nodes.
 
 New nodes store one claim in fact and do not store separate what/why/who/when/how fields. Those words instruct the model to include relevant supported details in that claim. Legacy input/record qualifiers are folded into fact text instead of lost. Identity v2 uses normalized final text and can reuse prior keys/records. Preserve source/status/created-on metadata.
 

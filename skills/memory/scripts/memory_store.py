@@ -18,7 +18,7 @@ from pathlib import Path
 
 from memory_common import MemoryError, write_json
 
-LINK_TYPES = {"DERIVES", "EXTENDS", "UPDATES", "SUPPORTS", "CONTRADICTS", "RELATED_TO"}
+LINK_TYPES = {"DERIVES", "EXTENDS", "UPDATES", "SUPPORTS", "CONTRADICTS"}
 EXCLUDED_PATTERNS = [
     re.compile(r"\b(password|passwd|token|api[_ -]?key|secret)\b[:\s=]", re.IGNORECASE),
     re.compile(r"\b(?:\d[ -]?){13,19}\b"),
@@ -300,8 +300,7 @@ def _save_relation(
 def _parent_row(tx, node_id):
     return tx.run(
         "MATCH (n:Memory {node_id: $id}) WHERE n.status IN ['active', 'superseded'] "
-        "OPTIONAL MATCH (n)-[:HAS_PARENT]->(p:Memory) "
-        "RETURN n.parent_node_id AS parent_node_id, collect(DISTINCT p.node_id) AS parent_node_ids",
+        "RETURN n.parent_node_id AS parent_node_id, n.parent_node_ids AS parent_node_ids",
         id=node_id,
     ).single()
 
@@ -337,30 +336,25 @@ def _set_parents(
         stack.append((ancestor, True))
         stack.extend((parent, False) for parent in _stored_parents(row))
     tx.run(
-        "MATCH (n:Memory {node_id: $id}) OPTIONAL MATCH (n)-[old:HAS_PARENT]->() "
-        "DELETE old REMOVE n.parent_node_id "
-        "WITH DISTINCT n UNWIND $parents AS parent_id "
-        "MATCH (p:Memory {node_id: parent_id}) MERGE (n)-[:HAS_PARENT]->(p)",
+        "MATCH (n:Memory {node_id: $id}) SET n.parent_node_ids = $parents "
+        "REMOVE n.parent_node_id",
         id=node_id,
         parents=parents,
     ).consume()
 
 
 _CONTEXT_QUERY = (
-    "OPTIONAL MATCH (node)-[:HAS_PARENT]->(p:Memory) "
-    "WITH node, score, collect(DISTINCT p.node_id) AS parent_node_ids "
-    "OPTIONAL MATCH (node)-[:SUPPORTED_BY]->(s:SourceRef) "
-    "WITH node, score, parent_node_ids, collect(DISTINCT properties(s)) AS sources "
-    "OPTIONAL MATCH (node)-[r]-(other:Memory) WHERE other.status <> 'deleted' AND type(r) <> 'HAS_PARENT' "
-    "RETURN properties(node) AS node, parent_node_ids, score, sources, "
+    "OPTIONAL MATCH (s:SourceRef) WHERE s.memory_node_id = node.node_id "
+    "WITH node, score, collect(DISTINCT properties(s)) AS sources "
+    "OPTIONAL MATCH (node)-[r]-(other:Memory) WHERE other.status <> 'deleted' AND type(r) IN $link_types "
+    "RETURN properties(node) AS node, score, sources, "
     "[link IN collect({relation_with: other.node_id, relation_type: type(r), evidence: r.evidence, "
     "from_node_id: startNode(r).node_id, to_node_id: endNode(r).node_id}) "
     "WHERE link.relation_with IS NOT NULL] AS relations ORDER BY score DESC"
 )
 _HIERARCHY_FIELDS = (
-    "WITH DISTINCT n OPTIONAL MATCH (n)-[:HAS_PARENT]->(p:Memory) "
     "RETURN n.node_id AS node_id, n.parent_node_id AS parent_node_id, "
-    "collect(DISTINCT p.node_id) AS parent_node_ids, n.status AS status"
+    "n.parent_node_ids AS parent_node_ids, n.status AS status"
 )
 
 
@@ -370,14 +364,7 @@ def _node_results(rows, generation: str) -> list[dict]:
     result = []
     for row in rows:
         stored = dict(row["node"])
-        parents = _stored_parents(
-            {
-                **stored,
-                "parent_node_ids": row.get(
-                    "parent_node_ids", stored.get("parent_node_ids", [])
-                ),
-            }
-        )
+        parents = _stored_parents(stored)
         result.append(
             {
                 **{
@@ -628,8 +615,8 @@ class MemoryStore:
                     availability="available",
                 )
                 tx.run(
-                    "MATCH (n:Memory {node_id: $id}) CREATE (s:SourceRef) SET s = $source "
-                    "CREATE (n)-[:SUPPORTED_BY]->(s)",
+                    "MATCH (n:Memory {node_id: $id}) CREATE (s:SourceRef) "
+                    "SET s = $source, s.memory_node_id = n.node_id",
                     id=node_id,
                     source=source_values,
                 ).consume()
@@ -784,6 +771,7 @@ class MemoryStore:
                 index="memory_" + generation,
                 limit=limit,
                 vector=query_vector,
+                link_types=sorted(LINK_TYPES),
             )
             return _node_results(rows, generation)
 
@@ -833,11 +821,9 @@ class MemoryStore:
             depth = 0
             while frontier and (graph_depth is None or depth < graph_depth):
                 rows = session.run(
-                    "MATCH (parent:Memory) WHERE parent.node_id IN $ids "
-                    "MATCH (n:Memory)-[:HAS_PARENT]->(parent) WHERE n.status = 'active' "
-                    + _HIERARCHY_FIELDS
-                    + " UNION MATCH (n:Memory) WHERE n.parent_node_id IN $ids AND n.status = 'active' "
-                    + _HIERARCHY_FIELDS,
+                    "MATCH (n:Memory) WHERE n.status = 'active' AND "
+                    "(any(parent IN coalesce(n.parent_node_ids, []) WHERE parent IN $ids) "
+                    "OR n.parent_node_id IN $ids) " + _HIERARCHY_FIELDS,
                     ids=sorted(frontier),
                 )
                 next_frontier = set()
@@ -887,11 +873,12 @@ class MemoryStore:
                     "MATCH (node:Memory) WHERE node.node_id IN $ids AND node.status IN ['active', 'superseded'] "
                     "WITH node, 0.0 AS score " + _CONTEXT_QUERY,
                     ids=list(nodes),
+                    link_types=sorted(LINK_TYPES),
                 ),
                 generation,
             )
             records = {node["node_id"]: node for node in loaded}
-            link_types = LINK_TYPES - {"RELATED_TO"}
+            link_types = LINK_TYPES
             related = set()
             for node_id, distance in down_distance.items():
                 if graph_depth is not None and distance >= graph_depth:
@@ -906,6 +893,7 @@ class MemoryStore:
                         "MATCH (node:Memory) WHERE node.node_id IN $ids AND node.status IN ['active', 'superseded'] "
                         "WITH node, 0.0 AS score " + _CONTEXT_QUERY,
                         ids=sorted(related),
+                        link_types=sorted(LINK_TYPES),
                     ),
                     generation,
                 )
@@ -986,8 +974,8 @@ class MemoryStore:
             if not row:
                 raise StoreError("not_found: no such memory node.")
             tx.run(
-                "MATCH (s:SourceRef) WHERE NOT EXISTS { MATCH (:Memory)-[:SUPPORTED_BY]->(s) } "
-                "DELETE s"
+                "MATCH (s:SourceRef {memory_node_id: $id}) DELETE s",
+                id=node_id,
             ).consume()
 
         with self._session() as session:
@@ -1018,8 +1006,9 @@ class MemoryStore:
             queries = {
                 "nodes": "MATCH (n:Memory) WHERE n.status <> 'deleted' RETURN properties(n) AS item",
                 "links": "MATCH (a:Memory)-[r]->(b:Memory) WHERE a.status <> 'deleted' AND b.status <> 'deleted' "
+                "AND type(r) IN $link_types "
                 "RETURN {from_node: a.node_id, to_node: b.node_id, type: type(r), data: properties(r)} AS item",
-                "sources": "MATCH (n:Memory)-[:SUPPORTED_BY]->(s:SourceRef) WHERE n.status <> 'deleted' "
+                "sources": "MATCH (s:SourceRef) MATCH (n:Memory {node_id: s.memory_node_id}) WHERE n.status <> 'deleted' "
                 "RETURN {node_id: n.node_id, source: properties(s)} AS item",
                 "markers": "MATCH (e:CaptureEvent) RETURN properties(e) AS item",
                 "link_markers": "MATCH (e:LinkEvent) RETURN properties(e) AS item",
@@ -1027,7 +1016,10 @@ class MemoryStore:
                 "state": "MATCH (s:MemoryState) RETURN properties(s) AS item",
             }
             for key, query in queries.items():
-                result[key] = [dict(row["item"]) for row in tx.run(query)]
+                result[key] = [
+                    dict(row["item"])
+                    for row in tx.run(query, link_types=sorted(LINK_TYPES))
+                ]
             return result
 
         with self._session() as session:

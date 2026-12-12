@@ -87,12 +87,12 @@ Local tests use generated values and fake database/service calls. They do not ve
 Setup returns `operation`, `code`, `error`, and `next_step` with a nonzero exit status when it fails. A failure during apply also returns `failed_step` and `completed`. Use these fields to state which step failed and which steps ran. A blocked plan retains its specific safe reason, such as `plan_changed` or `setup_blocked`. Never infer that apply made no changes from a failed result. Keep retained files and obtain approval for the exact recovery actions. The setup worker passes only known error codes to the parent, so native-keyring and database failures keep a useful reason. Raw program output and credential values stay hidden.
 
 
-`remove_links --relation-type TYPE` removes fact links of the selected known type from the configured database. The type is required; no default removes all types. Omit `--node-id` to select all nodes, or repeat it for at least two distinct nodes to restrict both link endpoints to that set. Use `RELATED_TO` to clean up old loose links. Memories, sources, node status, other types, and successful event markers remain unchanged. Existing exports stay unchanged, and the retained event markers prevent replay from restoring removed links.
+`remove_links --relation-type TYPE` removes fact links of the selected known type from the configured database. The type is required; no default removes all types. Omit `--node-id` to select all nodes, or repeat it for at least two distinct nodes to restrict both link endpoints to that set. Memories, sources, node status, other types, and successful event markers remain unchanged. Existing exports stay unchanged, and the retained event markers prevent replay from restoring removed links.
 
 
 ## Hierarchy setup
 
-`save_nodes` keeps the old parent-property index for legacy reads; new hierarchy traversal uses typed parent links. Existing records have no inferred parent. Use the supported `set_parents` command for intended assignments; it changes no fact text, vector, or semantic link. `search_context` follows the assigned hierarchy without a centre-node check. This code change does not migrate existing data or require a new database/service.
+Use `set_parents` to assign parent IDs. It changes no fact text, vector, or semantic link. `search_context` follows the assigned hierarchy without a centre-node check.
 
 
 ## Fact-text upgrade
@@ -109,4 +109,4 @@ If the database is empty and reembed returns no_facts, run `config set-embedding
 
 The rebuild uses the configured embedding model and endpoint, preserves old vector properties/indexes, and switches the active version only after the full new set commits. Do not delete old fields or bypass the skill. Normal reads expose only the active `vector` alias; raw export and internal storage retain version fields. No rebuild or data rewrite is performed by installing these instructions.
 
-New parent assignments use HAS_PARENT links and can have several parents/children. Old singular references stay readable and convert only when an assignment is made. Use set_parents for a full intended parent set; an empty list explicitly detaches it. The old set_parent command still replaces the set with a single parent. Semantic remove_links does not edit hierarchy; use set_parents for that.
+Parent assignments use parent ID lists and can have several parents and children. Use set_parents for a full intended parent set; an empty list detaches it. Semantic remove_links does not edit hierarchy; use set_parents for that.

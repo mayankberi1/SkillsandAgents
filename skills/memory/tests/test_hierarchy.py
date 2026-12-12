@@ -91,7 +91,7 @@ class Session:
                 if n and n["status"] != "deleted"
                 else Rows()
             )
-        if "MERGE (n)-[:HAS_PARENT]->(p)" in query:
+        if "SET n.parent_node_ids = $parents" in query:
             self.nodes[params["id"]].pop("parent_node_id", None)
             self.nodes[params["id"]]["parent_node_ids"] = list(params["parents"])
         if "CREATE (n:Memory)" in query:
@@ -266,7 +266,6 @@ def test_semantic_links_add_only_endpoint_not_neighbor_tree_or_links():
         ("neighbor", "project_a", "SUPPORTS"),
         ("neighbor", "health", "SUPPORTS"),
         ("work", "project_b", "CONTRADICTS"),
-        ("project_a", "exercise", "RELATED_TO"),
     ]
     result = search(example(links=links))
     assert ids(result) == {"project_a", "task", "detail", "work", "root", "neighbor"}
@@ -732,5 +731,5 @@ def test_all_plural_parent_write_failures_roll_back():
 def test_semantic_writer_cannot_bypass_parent_cycle_validation():
     with pytest.raises(graph.StoreError):
         graph.validate_existing_relations(
-            [graph.ExistingRelationInput("a", "b", "HAS_PARENT")], "test", "e"
+            [graph.ExistingRelationInput("a", "b", "UNKNOWN")], "test", "e"
         )

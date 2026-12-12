@@ -102,11 +102,11 @@ Compare each proposed fact with the active memories returned by the first search
 
 When an active memory has the same meaning and all the same details, use its saved `fact` text in the save proposal. Keep the current source and event ID. Do not treat a close vector score as proof of the same fact. Keep different people, times, conditions, and changed or conflicting details separate. If you cannot confirm a match, do not claim that a reworded duplicate was excluded.
 
-`save_nodes` reuses an active node when the final fact text matches after Unicode and space normalization. It preserves case and punctuation. Older five-field inputs are accepted only for compatibility and their nonempty qualifiers are folded into the fact text. New nodes do not store separate five-question fields. Request keys, confidence, source, and embedding model do not change this match. Reuse keeps the saved node ID, original details, and vector; it adds the current source once per node per event. Different request keys with the same content return the same saved node ID. Each request key must still be unique.
+`save_nodes` reuses an active node when the final fact text matches after Unicode and space normalization. It preserves case and punctuation. New nodes do not store separate five-question fields. Request keys, confidence, source, and embedding model do not change this match. Reuse keeps the saved node ID, original details, and vector; it adds the current source once per node per event. Different request keys with the same content return the same saved node ID. Each request key must still be unique.
 
 Results include `fact_ids`, `created`, `reused`, and `skipped_self_links`. A link that resolves to the same node at both ends is skipped. Exact existing links are reused; reverse copies of the same link type reject the whole request. `UPDATES` removes the target's active duplicate key when it supersedes that target. Deleted or superseded facts are not reused as active facts.
 
-Older active nodes with an old or missing duplicate key are checked on a lookup miss. If several older nodes match, Memory uses the earliest one and leaves existing duplicates unchanged. This check can take longer on a large older database. The model handles wording differences; the database check does not prove equal meaning for different text.
+The model handles wording differences; the database check does not prove equal meaning for different text.
 
 ## Links learned after capture
 
@@ -146,9 +146,9 @@ Embedding errors distinguish access denial (HTTP 401/403), missing endpoint or m
 - Do not delete the source from its original app. Deletion removes saved fact content and links and keeps minimal node/event markers. It does not change the original source.
 
 
-`RELATED_TO` is no longer a choice for new model proposals. Do not replace a loose association with another type. Create a link only when the facts support one of the five allowed meanings. Storage keeps old inputs and saved links compatible; it does not add a new rejection rule for this type.
+Create a link only when the facts support one of the five allowed meanings.
 
-Use `uv run --script scripts/memory.py remove_links --relation-type TYPE` to remove existing fact links of one selected type, including old `RELATED_TO` links. The type is required. Without node IDs, this removes that type across all nodes. Add `--node-id A --node-id B` to remove that type only between the selected nodes, in either direction. Both endpoints must belong to the supplied set. Supply at least two distinct node IDs; an empty or invalid set does not select all nodes. It keeps memories, sources, node status, event markers, and other link types. Removing an `UPDATES` link does not reactivate its target. The function returns a removed count and needs no embedding service. Repeating it returns zero when no matching links remain.
+Use `uv run --script scripts/memory.py remove_links --relation-type TYPE` to remove existing fact links of one selected type. The type is required. Without node IDs, this removes that type across all nodes. Add `--node-id A --node-id B` to remove that type only between the selected nodes, in either direction. Both endpoints must belong to the supplied set. Supply at least two distinct node IDs; an empty or invalid set does not select all nodes. It keeps memories, sources, node status, event markers, and other link types. Removing an `UPDATES` link does not reactivate its target. The function returns a removed count and needs no embedding service. Repeating it returns zero when no matching links remain.
 
 
 Normal `find` results show the active embedding as `vector`, without internal `vector_gen_*` properties. Context search omits vector arrays. Internal version properties and raw exports retain old vectors so model changes can complete safely. The fact-text format uses embedding template 2. If `status` reports an old template or capture returns `reembed_required`, follow the supported [rebuild steps](references/setup.md#fact-text-upgrade) before capture; do not delete old vectors or edit database fields directly.
