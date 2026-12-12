@@ -80,3 +80,8 @@ Back up the Neo4j data directory only while the database is stopped. Restore an 
 ## Check limits
 
 Local tests use generated values and fake database/service calls. They do not verify a real installation, concurrent Neo4j callers, native Windows/macOS permissions, or the two-harness flow. Run those checks on the target hosts after approval of their exact setup plans.
+
+
+## Setup errors
+
+Setup returns `operation`, `code`, `error`, and `next_step` with a nonzero exit status when it fails. A failure during apply also returns `failed_step` and `completed`. Use these fields to state which step failed and which steps ran. A blocked plan retains its specific safe reason, such as `plan_changed` or `setup_blocked`. Never infer that apply made no changes from a failed result. Keep retained files and obtain approval for the exact recovery actions. The setup worker passes only known error codes to the parent, so native-keyring and database failures keep a useful reason. Raw program output and credential values stay hidden.

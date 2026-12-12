@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import os
@@ -23,7 +22,14 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from memory_common import MemoryError, hidden_input, host_dirs, private_dir
+from memory_common import (
+    CommandParser,
+    MemoryError,
+    error_result,
+    hidden_input,
+    host_dirs,
+    private_dir,
+)
 
 NEO4J_VERSION = "5.26.13"
 SetupError = MemoryError
@@ -238,23 +244,44 @@ def _runtime(python: Path, command: str, password: str | None = None) -> None:
     uv = shutil.which("uv")
     if not uv:
         raise SetupError("uv_missing: no setup worker can run.")
-    _run(
-        [
-            uv,
-            "run",
-            "--offline",
-            "--no-project",
-            "--python",
-            str(python),
-            "--no-sync",
-            "-m",
-            "setup_runtime",
-            command,
-        ],
-        cwd=Path(__file__).parent,
-        input=json.dumps({"password": password}).encode(),
-        timeout=150,
-    )
+    try:
+        _run(
+            [
+                uv,
+                "run",
+                "--offline",
+                "--no-project",
+                "--python",
+                str(python),
+                "--no-sync",
+                "-m",
+                "setup_runtime",
+                command,
+            ],
+            cwd=Path(__file__).parent,
+            input=json.dumps({"password": password}).encode(),
+            timeout=150,
+        )
+    except subprocess.CalledProcessError as exc:
+        try:
+            code = json.loads(exc.stderr.splitlines()[-1]).get("code")
+        except (AttributeError, IndexError, ValueError):
+            raise exc from None
+        if isinstance(code, str) and code in {
+            "storage_unavailable",
+            "credential_missing",
+            "existing_credential",
+            "database_access_denied",
+            "database_unavailable",
+            "database_query_failed",
+            "database_constraint_failed",
+            "database_busy",
+            "database_failed",
+        }:
+            raise SetupError(
+                f"{code}: the setup worker could not finish this step."
+            ) from exc
+        raise
 
 
 def _service(plan: dict, action: str, env: dict) -> None:
@@ -304,6 +331,7 @@ def apply_setup(plan_id: str, approved_plan_digest: str) -> dict:
     completed = []
     env = dict(os.environ)
     started = False
+    step = "create_private_folders"
     try:
         private_dir(data)
         private_dir(Path(host["config_dir"]))
@@ -313,21 +341,26 @@ def apply_setup(plan_id: str, approved_plan_digest: str) -> dict:
             raise SetupError(
                 "existing_environment: review the prior setup before retry."
             )
+        step = "create_python_environment"
         _run([host["uv"], "venv", "--python", host["python"], str(venv)], timeout=60)
         python = venv / (
             "Scripts/python.exe" if host["os"] == "Windows" else "bin/python"
         )
+        step = "install_python_packages"
         _run(
             [host["uv"], "pip", "install", "--python", str(python), *plan["packages"]],
             timeout=60,
         )
         completed.append("Created the environment and installed the approved packages.")
+        step = "check_native_keyring"
         _runtime(python, "check-keyring")
+        step = "save_database_credential"
         _runtime(python, "store-key", password)
         completed.append(
             "Checked the native credential store and saved the database credential."
         )
         for artifact in plan["artifacts"]:
+            step = "download_and_extract_" + artifact["kind"]
             _archive(artifact, data / artifact["kind"])
             completed.append("Verified and extracted " + artifact["kind"] + ".")
         java_home = data / "java"
@@ -336,6 +369,7 @@ def apply_setup(plan_id: str, approved_plan_digest: str) -> dict:
         env.update(NEO4J_HOME=str(data / "neo4j"), JAVA_HOME=str(java_home))
         conf = data / "neo4j/conf/neo4j.conf"
         # New install only; write the complete minimal settings rather than append duplicates.
+        step = "write_database_settings"
         conf.write_text(
             "server.default_listen_address=127.0.0.1\n"
             "server.bolt.listen_address=127.0.0.1:7687\n"
@@ -344,6 +378,7 @@ def apply_setup(plan_id: str, approved_plan_digest: str) -> dict:
             encoding="utf-8",
         )
         if host["os"] == "Windows":
+            step = "configure_windows_service"
             _service(plan, "windows-service install", env)
             system = Path(os.environ["SystemRoot"]) / "System32"
             _run(
@@ -389,15 +424,17 @@ def apply_setup(plan_id: str, approved_plan_digest: str) -> dict:
                         "/T",
                     ]
                 )
+        step = "start_database"
         started = True
         _service(plan, "start", env)
         completed.append("Started the loopback-only database with the planned account.")
+        step = "initialize_database"
         _runtime(python, "initialize", password)
         completed.append(
             "Changed the password, created constraints, and verified the connection."
         )
         return {"status": "ok", "completed": completed}
-    except Exception:  # noqa: BLE001 - Install tools may return private data.
+    except Exception as exc:  # noqa: BLE001 - Install tools may return private data.
         if started:
             try:
                 _service(plan, "stop", env)
@@ -407,21 +444,24 @@ def apply_setup(plan_id: str, approved_plan_digest: str) -> dict:
                     "Could not confirm the database stopped; stop it before retry."
                 )
         return {
+            **error_result(exc, "apply", safe=isinstance(exc, MemoryError)),
             "status": "failed",
+            "failed_step": step,
             "completed": completed,
-            "error": "setup_failed: inspect the listed actions; retained files need a new recovery plan.",
         }
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser()
+    parser = CommandParser()
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("plan")
     p = sub.add_parser("apply")
     p.add_argument("plan_id")
     p.add_argument("digest")
-    args = parser.parse_args(argv)
+    operation = "setup"
     try:
+        args = parser.parse_args(argv)
+        operation = args.command
         result = (
             plan_setup()
             if args.command == "plan"
@@ -429,15 +469,10 @@ def main(argv: list[str]) -> int:
         )
         print(json.dumps(result, indent=2))
         return int(result.get("status") == "failed")
-    except Exception:  # noqa: BLE001 - Never expose command output or credentials.
-        print(
-            json.dumps(
-                {
-                    "status": "blocked",
-                    "error": "setup_unavailable: check the host, official downloads, and plan; no success confirmed.",
-                }
-            )
-        )
+    except Exception as exc:  # noqa: BLE001 - Never expose command output or credentials.
+        result = error_result(exc, operation, safe=isinstance(exc, MemoryError))
+        result["status"] = "blocked"
+        print(json.dumps(result))
         return 1
 
 

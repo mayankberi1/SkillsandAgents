@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import argparse
 import getpass
 import json
 import os
@@ -22,6 +23,95 @@ BOLT_URL = "bolt://127.0.0.1:7687"
 
 class MemoryError(Exception):
     """An error that contains no input content or secret."""
+
+
+class CommandParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise MemoryError(
+            "invalid_arguments: a command or option is missing or invalid; check --help."
+        )
+
+
+def error_result(exc: Exception, operation: str, *, safe: bool = False) -> dict:
+    """Return fixed diagnostics; never return driver text, paths, or server bodies."""
+    message = "operation_failed: no success confirmed; inspect the operation and retry."
+    next_step = "Check the command and settings. Report the operation and error code if it fails again."
+    if safe:
+        message = str(exc)
+    elif isinstance(exc, json.JSONDecodeError):
+        message = f"invalid_json: invalid JSON at line {exc.lineno}, column {exc.colno}; check commas, quotes, and brackets."
+    elif isinstance(exc, UnicodeError):
+        message = "invalid_encoding: input must use UTF-8 text."
+    elif isinstance(exc, FileNotFoundError):
+        message = "file_not_found: a required file or program was not found."
+    elif isinstance(exc, PermissionError):
+        message = "permission_denied: this user cannot access a required file or run a program."
+    elif isinstance(exc, FileExistsError):
+        message = "destination_exists: the destination already exists; choose another destination."
+    elif isinstance(exc, subprocess.TimeoutExpired):
+        message = "operation_timeout: a required program did not finish in time."
+    elif isinstance(exc, subprocess.CalledProcessError):
+        message = "program_failed: a required program returned a failure status."
+    elif isinstance(exc, TimeoutError):
+        message = "operation_timeout: the operation did not respond in time."
+    elif isinstance(exc, ConnectionError):
+        message = "connection_failed: cannot connect to the required service."
+    elif isinstance(exc, OSError):
+        message = "file_or_system_error: a file or system operation failed."
+    elif type(exc).__module__.startswith("neo4j."):
+        from neo4j.exceptions import Neo4jError, ServiceUnavailable, SessionExpired
+
+        if isinstance(exc, (ServiceUnavailable, SessionExpired)):
+            message = "database_unavailable: cannot complete the database connection."
+        elif isinstance(exc, Neo4jError):
+            code = exc.code or ""
+            if code.startswith("Neo.ClientError.Security."):
+                message = "database_access_denied: the database rejected the saved credentials or access."
+            elif code.startswith("Neo.ClientError.Schema."):
+                message = "database_constraint_failed: the write conflicts with a database rule."
+            elif code.startswith("Neo.ClientError.Statement."):
+                message = (
+                    "database_query_failed: the database rejected the skill query."
+                )
+            elif code.startswith("Neo.TransientError."):
+                message = "database_busy: the database could not complete the transaction after retries."
+            else:
+                message = (
+                    "database_failed: the database could not complete the operation."
+                )
+    code = message.partition(":")[0]
+    if code.startswith("database_"):
+        next_step = "Run Memory status. Check the database service and saved credentials; report query or constraint errors for repair."
+    elif code.startswith("embedding_") or code in {
+        "invalid_vector",
+        "invalid_response",
+        "invalid_endpoint",
+    }:
+        next_step = "Check the embedding endpoint, model, service, and saved API key. Follow rebuild instructions if the model changed."
+    elif code.startswith("invalid_"):
+        next_step = (
+            "Check --help and the skill payload format. Correct the input and retry."
+        )
+    elif code in {
+        "file_not_found",
+        "permission_denied",
+        "file_or_system_error",
+        "destination_exists",
+    }:
+        next_step = "Check the input and destination paths, access rights, free space, and required programs."
+    elif code in {"storage_unavailable", "credential_missing"}:
+        next_step = "Run status in the user's desktop session. Restore native keyring access before setup or credential changes."
+    if operation in {"save_nodes", "correct", "link_nodes"}:
+        next_step += " No success confirmed; keep the same event ID when retrying."
+    if operation in {"setup", "apply"}:
+        next_step += " Check completed actions and obtain approval for a new recovery plan before further setup changes."
+    return {
+        "status": "error",
+        "operation": operation,
+        "code": code,
+        "error": message,
+        "next_step": next_step,
+    }
 
 
 def host_dirs() -> tuple[Path, Path]:

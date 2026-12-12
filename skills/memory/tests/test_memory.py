@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pytest==9.0.2"]
+# dependencies = ["pytest==9.0.2", "neo4j==5.27.0"]
 # ///
 """Isolated regression checks. No installed skill, live graph, or network needed."""
 
@@ -20,6 +20,7 @@ import memory
 import memory_common as common
 import memory_store as graph
 import neo4j_setup as setup
+import setup_runtime as worker
 
 GEN = "gen_" + "a" * 32
 PROFILE = {
@@ -718,6 +719,8 @@ def test_setup_failure_stops_database_and_reports_completed_actions(
     )
     result = setup.apply_setup("id", "digest")
     assert result["status"] == "failed"
+    assert result["failed_step"] == "initialize_database"
+    assert result["code"] == "operation_failed"
     assert services == ["start", "stop"]
     assert "PRIVATE" not in json.dumps(result)
     assert result["completed"]
@@ -1434,3 +1437,322 @@ def test_every_capture_write_failure_rolls_back(reuse, with_relation):
         with pytest.raises(RuntimeError, match="injected failure"):
             save(driver, relations)
         assert driver.committed == []
+
+
+@pytest.mark.parametrize(
+    "exc,code",
+    [
+        (FileNotFoundError("PRIVATE path"), "file_not_found"),
+        (PermissionError("PRIVATE path"), "permission_denied"),
+        (FileExistsError("PRIVATE path"), "destination_exists"),
+        (TimeoutError("PRIVATE address"), "operation_timeout"),
+        (ConnectionError("PRIVATE address"), "connection_failed"),
+        (OSError("PRIVATE disk"), "file_or_system_error"),
+        (RuntimeError("PRIVATE unknown"), "operation_failed"),
+        (UnicodeDecodeError("utf8", b"PRIVATE", 0, 1, "PRIVATE"), "invalid_encoding"),
+    ],
+)
+def test_safe_failure_categories(exc, code):
+    result = common.error_result(exc, "link_nodes")
+    assert result["code"] == code
+    assert result["operation"] == "link_nodes"
+    assert "same event ID" in result["next_step"]
+    assert "PRIVATE" not in json.dumps(result)
+
+
+def test_json_error_has_location_without_input(monkeypatch, capsys):
+    monkeypatch.setattr(memory.sys, "stdin", io.StringIO('{"PRIVATE":'))
+    assert memory.main(["save_nodes"]) == 1
+    result = json.loads(capsys.readouterr().err)
+    assert result["code"] == "invalid_json"
+    assert "line 1" in result["error"]
+    assert "PRIVATE" not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [[], ["PRIVATE"], ["find"], ["find", "--query", "PRIVATE", "--limit", "PRIVATE"]],
+)
+def test_invalid_cli_arguments_are_safe_json(argv, capsys):
+    assert memory.main(argv) == 1
+    result = json.loads(capsys.readouterr().err)
+    assert result["code"] == "invalid_arguments"
+    assert "PRIVATE" not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    "command,payload",
+    [
+        ("save_nodes", {"facts": None}),
+        ("save_nodes", {"facts": ["PRIVATE"]}),
+        ("save_nodes", {"facts": [{"fact": "PRIVATE"}]}),
+        (
+            "save_nodes",
+            {"facts": [{"fact_key": "f", "fact": "valid", "PRIVATE": "private"}]},
+        ),
+        ("save_nodes", {"source": []}),
+        ("save_nodes", {"relations": {}}),
+        ("correct", {"node_id": "known", "facts": None}),
+        ("correct", {"node_id": "known", "facts": [{}]}),
+        ("link_nodes", {"relations": None}),
+        ("link_nodes", {"relations": [{}]}),
+    ],
+)
+def test_bad_payload_shapes_report_input_error_before_driver(
+    command, payload, monkeypatch, capsys
+):
+    monkeypatch.setattr(memory.sys, "stdin", io.StringIO(json.dumps(payload)))
+    driver = Mock(side_effect=AssertionError("must not connect"))
+    monkeypatch.setattr(memory, "_driver", driver)
+    assert memory.main([command]) == 1
+    result = json.loads(capsys.readouterr().err)
+    assert result["code"] == "invalid_input"
+    assert result["operation"] == command
+    assert "PRIVATE" not in json.dumps(result)
+    driver.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "db_code,expected",
+    [
+        ("Neo.ClientError.Security.Unauthorized", "database_access_denied"),
+        (
+            "Neo.ClientError.Schema.ConstraintValidationFailed",
+            "database_constraint_failed",
+        ),
+        ("Neo.ClientError.Statement.SyntaxError", "database_query_failed"),
+        ("Neo.TransientError.Transaction.DeadlockDetected", "database_busy"),
+        ("Neo.DatabaseError.General.UnknownError", "database_failed"),
+    ],
+)
+def test_real_driver_error_types_have_safe_codes(db_code, expected):
+    from neo4j.exceptions import Neo4jError
+
+    with pytest.warns(DeprecationWarning):
+        exc = Neo4jError.hydrate(message="PRIVATE query and password", code=db_code)
+    result = common.error_result(exc, "link_nodes")
+    assert result["code"] == expected
+    assert "PRIVATE" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("kind", ["ServiceUnavailable", "SessionExpired"])
+def test_real_driver_connection_failures_are_distinct(kind):
+    import neo4j.exceptions
+
+    exc = getattr(neo4j.exceptions, kind)("PRIVATE")
+    result = common.error_result(exc, "status")
+    assert result["code"] == "database_unavailable"
+    assert "PRIVATE" not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    "status,code",
+    [
+        (301, "embedding_redirect_refused"),
+        (401, "embedding_access_denied"),
+        (403, "embedding_access_denied"),
+        (404, "embedding_not_found"),
+        (429, "embedding_rate_limited"),
+        (500, "embedding_http_error"),
+    ],
+)
+def test_embedding_http_errors_identify_status_without_body(monkeypatch, status, code):
+    connection = Mock()
+    response = connection.getresponse.return_value
+    response.status = status
+    response.read.return_value = b"PRIVATE service response"
+    monkeypatch.setattr(embedding, "_addresses", lambda *a: ["127.0.0.1"])
+    monkeypatch.setattr(
+        embedding.socket, "create_connection", Mock(return_value=Mock())
+    )
+    monkeypatch.setattr(
+        embedding.http.client, "HTTPConnection", Mock(return_value=connection)
+    )
+    with pytest.raises(embedding.EmbeddingError) as caught:
+        embedding.embed(
+            ["PRIVATE fact"], "http://localhost/v1", "test", api_key="PRIVATE"
+        )
+    result = common.error_result(caught.value, "save_nodes", safe=True)
+    assert result["code"] == code
+    assert f"HTTP {status}" in result["error"]
+    assert "PRIVATE" not in json.dumps(result)
+    response.read.assert_not_called()
+    connection.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "exc,code",
+    [
+        (TimeoutError("PRIVATE"), "embedding_timeout"),
+        (ConnectionRefusedError("PRIVATE"), "embedding_unavailable"),
+    ],
+)
+def test_embedding_connection_failure_codes(monkeypatch, exc, code):
+    monkeypatch.setattr(embedding, "_addresses", lambda *a: ["127.0.0.1"])
+    monkeypatch.setattr(embedding.socket, "create_connection", Mock(side_effect=exc))
+    with pytest.raises(embedding.EmbeddingError) as caught:
+        embedding.embed(["PRIVATE fact"], "http://localhost/v1", "test")
+    assert str(caught.value).startswith(code + ":")
+    assert "PRIVATE" not in str(caught.value)
+
+
+def test_setup_retains_safe_plan_failure(monkeypatch, capsys):
+    monkeypatch.setattr(
+        setup,
+        "plan_setup",
+        Mock(
+            side_effect=common.MemoryError(
+                "plan_changed: show and approve a new plan; no changes made."
+            )
+        ),
+    )
+    assert setup.main(["plan"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "blocked"
+    assert result["code"] == "plan_changed"
+    assert result["operation"] == "plan"
+
+
+def test_setup_invalid_arguments_do_not_echo_input(capsys):
+    assert setup.main(["apply", "PRIVATE"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["code"] == "invalid_arguments"
+    assert "PRIVATE" not in json.dumps(result)
+
+
+def test_process_failure_details_stay_private():
+    import subprocess
+
+    for exc, code in [
+        (
+            subprocess.CalledProcessError(
+                1, ["PRIVATE"], output="PRIVATE", stderr="PRIVATE"
+            ),
+            "program_failed",
+        ),
+        (
+            subprocess.TimeoutExpired(["PRIVATE"], 10, output="PRIVATE"),
+            "operation_timeout",
+        ),
+    ]:
+        result = common.error_result(exc, "apply")
+        assert result["code"] == code
+        assert "PRIVATE" not in json.dumps(result)
+        assert "recovery plan" in result["next_step"]
+
+
+def test_missing_payload_file_reports_action_without_path(capsys):
+    assert (
+        memory.main(["link_nodes", "--input", "/PRIVATE-missing-file-20261212.json"])
+        == 1
+    )
+    result = json.loads(capsys.readouterr().err)
+    assert result["code"] == "file_not_found"
+    assert "PRIVATE" not in json.dumps(result)
+
+
+def test_help_still_exits_successfully(capsys):
+    with pytest.raises(SystemExit) as caught:
+        memory.main(["--help"])
+    assert caught.value.code == 0
+    assert "usage:" in capsys.readouterr().out
+
+
+def test_embedding_error_reaches_command_output(monkeypatch, capsys):
+    def fail(args):
+        raise embedding.EmbeddingError(
+            "embedding_access_denied: check the saved API key. HTTP 401."
+        )
+
+    parser = Mock()
+    parser.parse_args.return_value = SimpleNamespace(func=fail, command="find")
+    monkeypatch.setattr(memory, "build_parser", lambda: parser)
+    assert memory.main(["find"]) == 1
+    result = json.loads(capsys.readouterr().err)
+    assert result["code"] == "embedding_access_denied"
+    assert result["operation"] == "find"
+    assert "API key" in result["next_step"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "storage_unavailable",
+        "credential_missing",
+        "existing_credential",
+        "database_unavailable",
+    ],
+)
+def test_setup_parent_uses_only_allowlisted_worker_code(monkeypatch, code):
+    import subprocess
+
+    monkeypatch.setattr(setup.shutil, "which", lambda _: "/uv")
+    output = (
+        b"PRIVATE log\n"
+        + json.dumps({"code": code, "error": "PRIVATE password"}).encode()
+    )
+    monkeypatch.setattr(
+        setup,
+        "_run",
+        Mock(side_effect=subprocess.CalledProcessError(1, ["PRIVATE"], stderr=output)),
+    )
+    with pytest.raises(common.MemoryError) as caught:
+        setup._runtime(Path("/worker/python"), "check-keyring")
+    result = common.error_result(caught.value, "apply", safe=True)
+    assert result["code"] == code
+    assert "PRIVATE" not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    "output",
+    [b"PRIVATE not json", b'{"code":"PRIVATE"}', b"[]", b'{"code":["PRIVATE"]}', b""],
+)
+def test_setup_parent_rejects_unknown_worker_output(monkeypatch, output):
+    import subprocess
+
+    monkeypatch.setattr(setup.shutil, "which", lambda _: "/uv")
+    monkeypatch.setattr(
+        setup,
+        "_run",
+        Mock(side_effect=subprocess.CalledProcessError(1, ["PRIVATE"], stderr=output)),
+    )
+    with pytest.raises(subprocess.CalledProcessError) as caught:
+        setup._runtime(Path("/worker/python"), "check-keyring")
+    result = common.error_result(caught.value, "apply")
+    assert result["code"] == "program_failed"
+    assert "PRIVATE" not in json.dumps(result)
+
+
+def test_setup_worker_reports_native_keyring_failure(monkeypatch, capsys):
+    monkeypatch.setattr(worker.sys, "stdin", io.StringIO('{"password":"PRIVATE"}'))
+    monkeypatch.setattr(
+        worker,
+        "native_keyring",
+        Mock(
+            side_effect=common.MemoryError(
+                "storage_unavailable: cannot access the native credential store."
+            )
+        ),
+    )
+    assert worker.main(["check-keyring"]) == 1
+    result = json.loads(capsys.readouterr().err)
+    assert result["code"] == "storage_unavailable"
+    assert result["operation"] == "check-keyring"
+    assert "PRIVATE" not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    "argv,text,code",
+    [
+        ([], "{}", "invalid_arguments"),
+        (["PRIVATE"], "{}", "invalid_arguments"),
+        (["check-keyring"], "PRIVATE", "invalid_json"),
+        (["check-keyring"], "[]", "invalid_input"),
+    ],
+)
+def test_setup_worker_bad_input_is_safe(argv, text, code, monkeypatch, capsys):
+    monkeypatch.setattr(worker.sys, "stdin", io.StringIO(text))
+    assert worker.main(argv) == 1
+    result = json.loads(capsys.readouterr().err)
+    assert result["code"] == code
+    assert "PRIVATE" not in json.dumps(result)

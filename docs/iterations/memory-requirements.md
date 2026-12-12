@@ -3,9 +3,9 @@
 Date: 2026-12-11  
 Epic: EP-05 scope 10  
 Feature: BL-039 scope 10  
-Requirements: revision 12
+Requirements: revision 13
 Backlog: revision 245, approved under queue revision 26  
-Stage: revision 12 adds the user-requested duplicate-memory checks
+Stage: revision 13 adds the user-requested error messages
 
 ## Goal
 
@@ -154,3 +154,8 @@ The user requested that duplicate memories are not created. For an active fact w
 Use the existing first search result to recognize equal meaning with different wording. The model submits the saved canonical text only when meaning and details match. Without a result, use one safe `find` before capture. Similarity is a candidate check, not proof. Do not merge different people, times, or claims. Exact normalized matches are storage-enforced; reworded matches depend on retrieval and model judgment.
 
 Use the existing transaction lock and a unique active duplicate key. Handle older active nodes without a key on lookup miss, choosing the earliest matching node. Do not delete old duplicates. Do not reuse deleted or superseded nodes. Remove the active key on superseding. Skip a relation if reuse makes both ends the same node; reuse an exact existing relation and reject a reverse copy of the same type. All source, key, link, marker, and state changes remain in the capture transaction. Exercise failures at every transaction call.
+
+
+## Error reporting — 2026-12-12
+
+The user requested proper function error messages. Keep library validation exceptions and successful command results compatible. Both command entry points return a nonzero exit status and a JSON failure with a stable error code, failed operation, safe explanation, and next step. Preserve the existing `error` string. Distinguish input/JSON/options, file/access, database access/connection/query/constraint/retry exhaustion, and embedding HTTP/access/model/limits/connection/timeout errors. Unknown failures must still report no confirmed success. Setup failures preserve completed actions and identify the failed apply step; they do not authorize recovery. Never expose raw input, secrets, paths, driver statements, server response bodies, or program output in error results. Retry uncertain fact/link writes with the same event ID. Test error output and nonzero exit behavior without causing failures in the user's database.

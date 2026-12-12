@@ -18,7 +18,9 @@ from pathlib import Path
 import embedding_client
 from memory_common import (
     BOLT_URL,
+    CommandParser,
     MemoryError,
+    error_result,
     hidden_input,
     host_dirs,
     private_dir,
@@ -117,10 +119,25 @@ def _payload(args, fields: set[str] | None = None) -> dict:
     return payload
 
 
+def _records(kind, values):
+    if not isinstance(values, list) or any(
+        not isinstance(item, dict) for item in values
+    ):
+        raise MemoryError(
+            "invalid_input: facts and relations must be lists of objects; source must be an object."
+        )
+    try:
+        return [kind(**item) for item in values]
+    except TypeError as exc:
+        raise MemoryError(
+            "invalid_input: a fact, relation, or source has missing or unknown fields; check the payload format."
+        ) from exc
+
+
 def _capture(payload):
-    facts = [FactInput(**item) for item in payload.get("facts", [])]
-    relations = [RelationInput(**item) for item in payload.get("relations", [])]
-    source = SourceInput(**payload.get("source", {}))
+    facts = _records(FactInput, payload.get("facts", []))
+    relations = _records(RelationInput, payload.get("relations", []))
+    source = _records(SourceInput, [payload.get("source", {})])[0]
     event = payload.get("event_id", "")
     for fact in facts:
         if not fact.what:
@@ -133,7 +150,9 @@ def cmd_save_nodes(args) -> dict:
     payload = _payload(args)
     if getattr(args, "correction", False):
         check_text(payload.get("node_id"), required=True)
-        if len(payload.get("facts", [])) != 1 or payload.get("relations"):
+        if len(_records(FactInput, payload.get("facts", []))) != 1 or payload.get(
+            "relations"
+        ):
             raise MemoryError(
                 "invalid_input: a correction needs one fact and no supplied links."
             )
@@ -172,7 +191,7 @@ def cmd_save_nodes(args) -> dict:
 
 def cmd_link_nodes(args) -> dict:
     payload = _payload(args, {"relations", "harness", "event_id"})
-    relations = [ExistingRelationInput(**item) for item in payload.get("relations", [])]
+    relations = _records(ExistingRelationInput, payload.get("relations", []))
     harness, event_id = payload.get("harness", ""), payload.get("event_id", "")
     validate_existing_relations(relations, harness, event_id)
     store = MemoryStore(_driver())
@@ -297,7 +316,7 @@ def cmd_reembed(args) -> dict:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Memory skill commands.")
+    parser = CommandParser(description="Memory skill commands.")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("save_nodes", "correct"):
         p = sub.add_parser(name)
@@ -342,22 +361,19 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str]) -> int:
-    args = build_parser().parse_args(argv)
+    operation = "memory"
     try:
+        args = build_parser().parse_args(argv)
+        operation = getattr(args, "command", "memory")
         print(json.dumps(args.func(args), allow_nan=False))
         return 0
-    except (MemoryError, embedding_client.EmbeddingError) as exc:
-        print(json.dumps({"status": "error", "error": str(exc)}), file=sys.stderr)
-    except Exception:  # noqa: BLE001 - Do not expose model input or driver errors.
-        print(
-            json.dumps(
-                {
-                    "status": "error",
-                    "error": "operation_failed: no success confirmed; retry the same event ID.",
-                }
-            ),
-            file=sys.stderr,
+    except Exception as exc:  # noqa: BLE001 - Never expose private exception content.
+        result = error_result(
+            exc,
+            operation,
+            safe=isinstance(exc, (MemoryError, embedding_client.EmbeddingError)),
         )
+        print(json.dumps(result), file=sys.stderr)
     return 1
 
 

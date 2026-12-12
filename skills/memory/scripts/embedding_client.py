@@ -126,15 +126,40 @@ def embed(
         )
         response = connection.getresponse()
         if response.status != 200:
-            raise EmbeddingError(
-                "embedding_unavailable: request failed; redirects are refused."
-            )
+            status = response.status
+            if status in {401, 403}:
+                reason = (
+                    "embedding_access_denied: check the saved API key and model access."
+                )
+            elif status == 404:
+                reason = (
+                    "embedding_not_found: check the endpoint path and installed model."
+                )
+            elif status == 429:
+                reason = "embedding_rate_limited: wait before retrying; check service limits."
+            elif 300 <= status < 400:
+                reason = "embedding_redirect_refused: configure the final allowed endpoint directly."
+            else:
+                reason = (
+                    "embedding_http_error: the service rejected the request or failed."
+                )
+            raise EmbeddingError(f"{reason} HTTP {status}.")
         data = response.read(MAX_RESPONSE + 1)
         if len(data) > MAX_RESPONSE:
             raise EmbeddingError("invalid_response: response is too large.")
         payload = json.loads(data)
-    except (OSError, ValueError, http.client.HTTPException) as exc:
-        raise EmbeddingError("embedding_unavailable: no valid response.") from exc
+    except TimeoutError as exc:
+        raise EmbeddingError(
+            "embedding_timeout: the embedding service did not respond in time."
+        ) from exc
+    except OSError as exc:
+        raise EmbeddingError(
+            "embedding_unavailable: cannot connect securely to the embedding service."
+        ) from exc
+    except (ValueError, http.client.HTTPException) as exc:
+        raise EmbeddingError(
+            "invalid_response: the embedding service did not return valid JSON."
+        ) from exc
     finally:
         connection.close()
         if raw is not None:

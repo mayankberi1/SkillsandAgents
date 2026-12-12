@@ -10,7 +10,14 @@ import json
 import sys
 import time
 
-from memory_common import BOLT_URL, MemoryError, native_keyring, read_key, write_key
+from memory_common import (
+    BOLT_URL,
+    MemoryError,
+    error_result,
+    native_keyring,
+    read_key,
+    write_key,
+)
 
 
 def run(command: str, password: str | None) -> None:
@@ -54,10 +61,30 @@ def run(command: str, password: str | None) -> None:
         MemoryStore(driver).ensure_schema()
 
 
-if __name__ == "__main__":
+def main(argv: list[str]) -> int:
+    operation = "setup_worker"
     try:
+        if len(argv) != 1 or argv[0] not in {
+            "check-keyring",
+            "store-key",
+            "initialize",
+        }:
+            raise MemoryError(
+                "invalid_arguments: use a supported setup worker command."
+            )
+        operation = argv[0]
         payload = json.loads(sys.stdin.read())
-        run(sys.argv[1], payload.get("password"))
-    except Exception:  # noqa: BLE001 - Child errors must never contain private values.
-        print("setup_worker_failed", file=sys.stderr)
-        sys.exit(1)
+        if not isinstance(payload, dict):
+            raise MemoryError("invalid_input: the setup worker needs a JSON object.")
+        run(operation, payload.get("password"))
+        return 0
+    except Exception as exc:  # noqa: BLE001 - Child errors must never contain private values.
+        print(
+            json.dumps(error_result(exc, operation, safe=isinstance(exc, MemoryError))),
+            file=sys.stderr,
+        )
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

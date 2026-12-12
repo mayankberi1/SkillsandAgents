@@ -1,10 +1,10 @@
 # Memory solution design — BL-039 scope 10
 
 Date: 2026-12-11  
-Revision: 14
+Revision: 15
 Backlog: revision 245; approved queue revision 26  
-Requirements: [BL-039 revision 12](memory-requirements.md), user direction recorded 2026-12-12
-Status: revision 14 adds duplicate-memory checks requested by the user
+Requirements: [BL-039 revision 13](memory-requirements.md), user direction recorded 2026-12-12
+Status: revision 15 adds safe error messages requested by the user
 
 ## Purpose
 
@@ -261,3 +261,12 @@ Within the existing state lock, `save_nodes` checks the active indexed key and r
 Resolve relations after the fact IDs. Skip a resolved self-link, including an update to the same node. `_save_relation` owns exact-edge reuse and reverse-copy rejection for both capture and later links. An `UPDATES` write removes its target's active duplicate key as it sets the superseded state. Deletion already clears all properties other than the ID and deleted state.
 
 The first context result supplies candidates for facts with different wording. The model submits an existing active fact's saved fields only when meaning and details match. One safe explicit `find` supplies candidates if no context result exists. No second search is needed for links. Vector similarity alone never merges nodes. Storage enforces normalized text equality; semantic duplicate detection remains dependent on model and retrieval quality. No new model, database, service, package, or direct database access path is added.
+
+
+## Error reporting — revision 15
+
+`memory_common.error_result(exception, operation, safe=False)` owns the JSON error contract: `status`, `operation`, `code`, `error`, and `next_step`. Safe Memory/Embedding exceptions retain their existing fixed explanation. Other exceptions map to fixed messages by type and known Neo4j error category. Unknown exceptions keep a safe fallback. Do not serialize raw exception details or causes. JSON syntax errors expose only numeric line/column locations. Fact/link errors add same-event retry guidance without claiming no writes after an uncertain commit.
+
+`CommandParser.error` converts invalid commands/options to a safe input exception; help remains normal. `memory.main` parses inside its error handler and writes errors to standard error with exit 1. `_records` checks list/object input shapes and converts missing or unknown dataclass fields to an input error before embedding/database work. `embedding_client.embed` raises safe errors for HTTP status categories, timeout, connection, or malformed response, without reading error bodies or following redirects. Existing response/vector checks remain intact.
+
+`setup_runtime.main` also uses the shared formatter. Its parent `_runtime` accepts only an allowlisted code from the last JSON error line, replaces the message with fixed text, and otherwise retains a safe program error. `neo4j_setup.main` uses the same formatter while retaining its standard-output JSON and blocked state. `apply_setup` records a fixed failed step alongside completed steps and preserves its stop-on-failure attempt. No automatic recovery, install, credential replacement, or direct model/database path is added. No new runtime package is required; tests use the already pinned Neo4j driver to check actual error types without a database connection.
