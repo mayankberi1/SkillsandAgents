@@ -308,3 +308,5 @@ New claim embedding uses TEMPLATE_VERSION2. The CLI and store reject captures in
 ## Current directed link design
 
 Memory nodes use only directed links of the five allowed types. There are no parent fields or parent commands. `save_nodes` links new facts to saved facts or to other new facts in the same transaction. `search_context` follows outgoing links and incoming links in separate passes from each vector match. Each pass keeps its direction, includes all five types, and stops at the selected depth or when no more nodes exist. No porting or migration is provided.
+
+The first user profile fact is the central user node. Each user topic has a supported directed path to it. Details link through the most specific relevant fact, without a direct link from every detail to the central node. The model selects and saves these links with the facts; the database does not add automatic links.
