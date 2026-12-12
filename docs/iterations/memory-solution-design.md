@@ -1,10 +1,10 @@
 # Memory solution design — BL-039 scope 10
 
 Date: 2026-12-11  
-Revision: 19
+Revision: 20
 Backlog: revision 245; approved queue revision 26  
-Requirements: [BL-039 revision 17](memory-requirements.md), user direction recorded 2026-12-12
-Status: revision 19 adds complete tree-capture instructions
+Requirements: [BL-039 revision 18](memory-requirements.md), user direction recorded 2026-12-12
+Status: revision 20 supports multiple parents and fact-only content
 
 ## Purpose
 
@@ -60,28 +60,26 @@ sequenceDiagram
 2. The command embeds the safe query and selects active vector matches using the optional score threshold. It follows child and parent references separately to the selected depth, and includes direct semantic endpoints without expanding them. It returns structured context records for model compaction. It returns the context and the related node records, including node IDs and source references. BL-049 owns these search settings.
 3. The harness gives the original prompt and returned context to the model. The model uses both to prepare its reply. If search fails, it continues without memory and does not claim that it used memory.
 4. Before the final reply, the same model selects durable facts supported by the user's prompt and proposes links to suitable earlier nodes from the first search result. It passes both proposals and the source reference to one `save_nodes` call. It does not pass raw prompt text to Python for fact extraction.
-5. `save_nodes` accepts `facts`, `relations`, `source`, and `event_id`. Each fact has a unique request-local `fact_key` and has `what`, `why`, `who`, `when`, and `how`; include only details supported by the prompt and leave missing details empty. Each relation has exactly one of `from_fact_key` (new source) or `to_fact_key` (new target), `relation_with` (the existing node ID from the first search result), `relation_type`, and `evidence`. Example:
+5. `save_nodes` accepts `facts`, `relations`, `source`, and `event_id`. Each fact has a unique request-local fact_key and one complete fact claim. Who/what/when/where/why/how guide that text; they are not new fields. Optional parent_node_ids and parent_fact_keys lists can be combined. Each relation has exactly one of `from_fact_key` (new source) or `to_fact_key` (new target), `relation_with` (the existing node ID from the first search result), `relation_type`, and `evidence`. Example:
 
 ```json
 {
-  "facts": [{
-    "fact_key": "f1",
-    "fact": "The project uses Neo4j Community.",
-    "what": "The project uses Neo4j Community.",
-    "why": "The user chose it for graph storage.",
-    "who": "The user",
-    "when": "2026-12-11",
-    "how": "The user approved the architecture choice.",
-    "confidence": 0.98
-  }],
-  "relations": [{
-    "from_fact_key": "f1",
-    "relation_with": "earlier-node-id",
-    "relation_type": "EXTENDS",
-    "evidence": "The new fact adds a detail to the earlier fact."
-  }],
-  "source": {"harness": "example", "conversation_id": "..."},
-  "event_id": "..."
+  "facts": [
+    {
+      "fact_key": "f1",
+      "fact": "The Memory project uses Neo4j Community.",
+      "confidence": 0.98,
+      "parent_node_ids": [
+        "project-id-from-context"
+      ]
+    }
+  ],
+  "relations": [],
+  "source": {
+    "harness": "example",
+    "conversation_id": "example-chat"
+  },
+  "event_id": "example-message:facts"
 }
 ```
 
@@ -134,11 +132,7 @@ Use the standard per-user config and data directories: `%APPDATA%\Memory` and `%
 Send `model`, `input`, and `encoding_format: "float"`. Reject empty, non-finite, or wrong-size vectors and an unexpected model name. Use this same fact text for indexing and queries:
 
 ```text
-what: {what}
-why: {why}
-who: {who}
-when: {when}
-how: {how}
+{fact}
 ```
 
 Record the text-template version with each vector set. Rebuild vectors when the endpoint, model, vector size, or template changes.
@@ -149,7 +143,7 @@ Commands: `config set-embedding`, `config set-embedding-key`, `status`, and `ree
 
 | Record | Stored fields |
 |---|---|
-| `Memory` node | `node_id` (text); `fact` (text); `created_on` (UTC time); `status` (`active`, `superseded`, `deleted`); active `vector` (list of floats); `confidence` (0–1); and `what`, `why`, `who`, `when`, and `how` (text). |
+| `Memory` node | `node_id` (text); `fact` (complete claim text); `created_on` (UTC time); `status` (`active`, `superseded`, `deleted`); active `vector` (list of floats); `confidence` (0–1); parent IDs derived from HAS_PARENT links; no dedicated five-question fields on new nodes. |
 | `SourceRef` node | `source_ref`, harness, conversation ID, optional source link, event time, and availability. A `SUPPORTED_BY` link connects it to each fact node from that source. |
 | Fact relation | A graph link from one `Memory` node to another. Its target is `relation_with`; its type is one of the five listed above. Store a link ID, creation time, and short evidence. One node can have several links. |
 | `CaptureEvent` marker | Harness, event ID, status, and creation time. Unique on `(harness, event_id)`. This is an internal replay marker, not a memory. Keep a minimal marker after deletion. |
@@ -178,10 +172,10 @@ The skill sends structured values. It does not send `message_text` to Python.
 
 | Function | Parameters | What it does and returns |
 |---|---|---|
-| `save_nodes` | `facts: list[FactInput]`, `relations: list[RelationInput]`, `source: SourceInput`, `event_id: str`. `FactInput` has request-local `fact_key`, `fact`, `what`, `why`, `who`, `when`, `how`, and `confidence`. `RelationInput` has optional `from_fact_key` and `to_fact_key` (exactly one), `relation_with` (the existing node ID), `relation_type`, and `evidence`. `SourceInput` has `harness`, `conversation_id`, optional `source_uri`, and optional `event_time`. | Checks inputs, creates vectors, then saves fact nodes, source links, event marker, relations, and `UPDATES` status changes in one database transaction. Any database write failure rolls back all of them. Returns the fact-key to node-ID map, created/reused and skipped-self-link counts, or event duplicate status. Does not accept the full message. |
+| `save_nodes` | `facts: list[FactInput]`, `relations: list[RelationInput]`, `source: SourceInput`, `event_id: str`. `FactInput` proposals use fact_key, fact, confidence, parent_node_ids, and parent_fact_keys. Legacy single-parent and five-field inputs remain compatibility adapters only. `RelationInput` has optional `from_fact_key` and `to_fact_key` (exactly one), `relation_with` (the existing node ID), `relation_type`, and `evidence`. `SourceInput` has `harness`, `conversation_id`, optional `source_uri`, and optional `event_time`. | Checks inputs, creates vectors, then saves fact nodes, source links, event marker, relations, and `UPDATES` status changes in one database transaction. Any database write failure rolls back all of them. Returns the fact-key to node-ID map, created/reused and skipped-self-link counts, or event duplicate status. Does not accept the full message. |
 | `link_nodes` | `relations: list[ExistingRelationInput]`, `harness: str`, `event_id: str`. Each relation has `from_node_id`, `to_node_id`, `relation_type`, and optional `evidence`. | Validates saved endpoints and commits the requested link batch, update target states, and replay marker atomically. Reuses exact existing links and rejects reverse copies of the same type. Returns link IDs, created/reused counts, or duplicate status. Creates no memories or vectors. |
 | `search_context` | `query_vector`, `limit`, `generation`, optional `graph_depth`, optional `min_score`. CLI takes query text and creates one vector. | Returns unique seed/ancestor/descendant/linked records with sources and origin roles. Separate parent/child traversals never change direction and have no centre check. No depth means unlimited; min_score filters only seeds. No vector arrays or automatic summarization. |
-| `set_parent` | `node_id`, `parent_node_id`. | Checks endpoints/cycles and assigns one parent under the existing write lock. Saves also accept parent_node_id or parent_fact_key in the fact input; their assignments commit atomically with capture. |
+| `set_parents` | node_id, parent_node_ids. | Validates and replaces all parents under the existing write lock. Empty explicitly detaches. Capture merges saved/local parent lists atomically. set_parent remains a compatibility wrapper that replaces the set with one parent. |
 | `configure_embedding` | `base_url: str`, `model: str`. | Checks and saves the endpoint and model. Returns whether vectors need rebuild. |
 | `set_embedding_key` | No parameters; prompts for a hidden key. | Saves the key in the OS keyring and returns success or a safe error. |
 | `reembed` | `base_url: str`, `model: str`. | Creates and checks vectors for the new model. Switches the active vector only when all checks pass. Returns progress. |
@@ -301,3 +295,12 @@ memory.py adds search_context arguments and set_parent input using existing embe
 The model runs `references/hierarchy.md` before capture: split claims, select the narrowest suitable existing parent, and build any missing source-supported parent chain back to an existing anchor/profile. Reuse saved facts and check uncertain parent existence through one private supported export for the batch. Unknown claims or ambiguous subjects require a question, not invented parent nodes. A parent is a fact about the relevant subject, not an empty category label.
 
 The existing FactInput parent_node_id/parent_fact_key fields and validate_capture/save_nodes already support the full contract. Same-source new parents and details use one parent-first batch; existing parents use saved IDs. Different source groups retain provenance and save in dependency order. A needed old unparented fact is connected through supported ancestors and set_parent before new details are saved; valid existing parents are not silently moved. The hierarchy reference includes a three-node JSON example validated with the current input validators. No new parser, field, method, migration, semantic link type, database check, or traversal rule is added. Single-claim/most-specific-parent selection remains the model's instructed responsibility; Python checks references/cycles and atomic storage.
+
+
+## Multi-parent and fact-text implementation — revision 20
+
+FactInput adds parent_node_ids/parent_fact_keys with independent default lists; singular inputs and five old detail inputs remain compatibility adapters only. New model proposals contain fact text, confidence, and parent lists. embedding_client.fact_text is the single formatter for new claims and legacy qualifiers. New storage strips the five fields and request-local parent references. Identity v2 hashes normalized final claim text; legacy active v1/no-key records are compared through that same formatter without deleting history.
+
+_set_parents owns shared cycle-safe hierarchy writes for capture and explicit parent changes. HAS_PARENT is a validated structural edge, not a semantic type accepted by link_nodes. Capture merges new parents with existing parents; set_parents replaces the full set, and set_parent remains a single-parent replacement wrapper. A path-aware DFS distinguishes cycles from shared ancestors. Normal reads combine native links with old singular references, expose plural parent IDs, and hide dedicated detail/raw vector-version fields. Child queries use native incoming links plus an indexed legacy UNION branch; upward queries collect all parents. Frontiers remain direction-specific and node IDs remain unique.
+
+New claim embedding uses TEMPLATE_VERSION2. The CLI and store reject captures into an old template before writes; the CLI rejects before embedding. Status flags old templates. Reembed explicitly creates a new generation with template2, uses fact_text on snapshots, and retains the prior safe index/profile transaction switch. The user selected stable vector alias output while keeping internal vector_gen fields and raw backups. No vector schema migration, graph reorganization, or live rebuild is run by this change.

@@ -7,12 +7,12 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 import re
 import unicodedata
 import uuid
 from dataclasses import asdict, dataclass
+from dataclasses import field as dataclass_field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -32,14 +32,18 @@ StoreError = MemoryError
 class FactInput:
     fact_key: str
     fact: str
+    # Older callers can supply these; storage folds them into fact text.
     what: str = ""
     why: str = ""
     who: str = ""
     when: str = ""
     how: str = ""
     confidence: float = 0.5
+    # Singular references remain compatible; new callers use the lists below.
     parent_node_id: str = ""
     parent_fact_key: str = ""
+    parent_node_ids: list[str] = dataclass_field(default_factory=list)
+    parent_fact_keys: list[str] = dataclass_field(default_factory=list)
 
 
 @dataclass
@@ -97,19 +101,42 @@ def validate_fact(fact: FactInput) -> None:
                 raise StoreError(
                     "invalid_input: confidence must be a finite number from 0 to 1."
                 )
+        elif key in {"parent_node_ids", "parent_fact_keys"}:
+            check_parent_ids(value)
         else:
             check_text(value, required=key in {"fact_key", "fact"}, limit=2000)
 
 
+def check_parent_ids(values) -> list[str]:
+    if not isinstance(values, list):
+        raise StoreError("invalid_hierarchy: parent references must be lists.")
+    for value in values:
+        check_text(value, required=True)
+    return list(dict.fromkeys(values))
+
+
+def _input_parents(fact) -> tuple[list[str], list[str]]:
+    ids = check_parent_ids(
+        fact.parent_node_ids + ([fact.parent_node_id] if fact.parent_node_id else [])
+    )
+    keys = check_parent_ids(
+        fact.parent_fact_keys + ([fact.parent_fact_key] if fact.parent_fact_key else [])
+    )
+    return ids, keys
+
+
+def _stored_parents(row) -> list[str]:
+    return check_parent_ids(
+        list(row.get("parent_node_ids") or [])
+        + ([row["parent_node_id"]] if row.get("parent_node_id") else [])
+    )
+
+
 def _fact_identity(values: dict) -> str:
-    fields = []
-    for name in ("fact", "what", "why", "who", "when", "how"):
-        value = values.get(name) or (values.get("fact", "") if name == "what" else "")
-        if not isinstance(value, str):
-            raise StoreError("invalid_fact: stored fact fields are not text.")
-        fields.append(" ".join(unicodedata.normalize("NFC", value).split()))
-    encoded = json.dumps(fields, ensure_ascii=False, separators=(",", ":")).encode()
-    return "v1:" + hashlib.sha256(encoded).hexdigest()
+    from embedding_client import fact_text
+
+    text = " ".join(unicodedata.normalize("NFC", fact_text(values)).split())
+    return "v2:" + hashlib.sha256(text.encode()).hexdigest()
 
 
 def validate_relations(relations: list[RelationInput], fact_keys: set[str]) -> None:
@@ -144,27 +171,28 @@ def validate_capture(facts, relations, source, event_id) -> None:
         raise StoreError("invalid_input: fact keys must be unique.")
     local_parents = {}
     for fact in facts:
-        if fact.parent_node_id and fact.parent_fact_key:
-            raise StoreError("invalid_hierarchy: supply only one parent reference.")
-        if fact.parent_fact_key:
-            if fact.parent_fact_key not in keys:
-                raise StoreError(
-                    "invalid_hierarchy: the parent fact key is not in this batch."
-                )
-            local_parents[fact.fact_key] = fact.parent_fact_key
-        for name in ("parent_node_id", "parent_fact_key"):
-            if getattr(fact, name):
-                check_text(getattr(fact, name), required=True)
-    for key, parent in local_parents.items():
-        seen = {key}
-        key = parent
-        while key in local_parents:
-            if key in seen:
-                raise StoreError(
-                    "invalid_hierarchy: parent references must not form a cycle."
-                )
-            seen.add(key)
-            key = local_parents[key]
+        _, parent_keys = _input_parents(fact)
+        if set(parent_keys) - keys:
+            raise StoreError(
+                "invalid_hierarchy: a parent fact key is not in this batch."
+            )
+        local_parents[fact.fact_key] = parent_keys
+
+    finished = set()
+
+    def visit(key, path):
+        if key in path:
+            raise StoreError(
+                "invalid_hierarchy: parent references must not form a cycle."
+            )
+        if key in finished:
+            return
+        for parent in local_parents[key]:
+            visit(parent, path | {key})
+        finished.add(key)
+
+    for key in local_parents:
+        visit(key, set())
     validate_relations(relations, keys)
     for key, value in asdict(source).items():
         check_text(value, required=key in {"harness", "conversation_id"})
@@ -269,69 +297,104 @@ def _save_relation(
     return link_id, True
 
 
-def _set_parent(
-    tx, node_id: str, parent_node_id: str, *, preserve: bool = False
-) -> None:
-    node = tx.run(
+def _parent_row(tx, node_id):
+    return tx.run(
         "MATCH (n:Memory {node_id: $id}) WHERE n.status IN ['active', 'superseded'] "
-        "RETURN n.parent_node_id AS parent_node_id",
+        "OPTIONAL MATCH (n)-[:HAS_PARENT]->(p:Memory) "
+        "RETURN n.parent_node_id AS parent_node_id, collect(DISTINCT p.node_id) AS parent_node_ids",
         id=node_id,
     ).single()
+
+
+def _set_parents(
+    tx, node_id: str, parent_ids: list[str], *, merge: bool = False
+) -> None:
+    node = _parent_row(tx, node_id)
     if node is None:
         raise StoreError("invalid_hierarchy: the child node is missing or deleted.")
-    if preserve and node["parent_node_id"] and node["parent_node_id"] != parent_node_id:
-        raise StoreError(
-            "invalid_hierarchy: this fact already has another parent; use set_parent to move it."
-        )
-    seen = {node_id}
-    ancestor = parent_node_id
-    while ancestor:
-        if ancestor in seen:
+    parents = check_parent_ids((_stored_parents(node) if merge else []) + parent_ids)
+    colors = {}
+    stack = [(parent, False) for parent in parents]
+    while stack:
+        ancestor, leaving = stack.pop()
+        if ancestor == node_id:
             raise StoreError(
                 "invalid_hierarchy: parent references must not form a cycle."
             )
-        seen.add(ancestor)
-        row = tx.run(
-            "MATCH (n:Memory {node_id: $id}) WHERE n.status IN ['active', 'superseded'] "
-            "RETURN n.parent_node_id AS parent_node_id",
-            id=ancestor,
-        ).single()
+        if leaving:
+            colors[ancestor] = 2
+            continue
+        if colors.get(ancestor) == 2:
+            continue
+        if colors.get(ancestor) == 1:
+            raise StoreError(
+                "invalid_hierarchy: parent references must not form a cycle."
+            )
+        row = _parent_row(tx, ancestor)
         if row is None:
             raise StoreError("invalid_hierarchy: a parent is missing or deleted.")
-        ancestor = row["parent_node_id"]
+        colors[ancestor] = 1
+        stack.append((ancestor, True))
+        stack.extend((parent, False) for parent in _stored_parents(row))
     tx.run(
-        "MATCH (n:Memory {node_id: $id}) SET n.parent_node_id = $parent",
+        "MATCH (n:Memory {node_id: $id}) OPTIONAL MATCH (n)-[old:HAS_PARENT]->() "
+        "DELETE old REMOVE n.parent_node_id "
+        "WITH DISTINCT n UNWIND $parents AS parent_id "
+        "MATCH (p:Memory {node_id: parent_id}) MERGE (n)-[:HAS_PARENT]->(p)",
         id=node_id,
-        parent=parent_node_id,
+        parents=parents,
     ).consume()
 
 
 _CONTEXT_QUERY = (
+    "OPTIONAL MATCH (node)-[:HAS_PARENT]->(p:Memory) "
+    "WITH node, score, collect(DISTINCT p.node_id) AS parent_node_ids "
     "OPTIONAL MATCH (node)-[:SUPPORTED_BY]->(s:SourceRef) "
-    "WITH node, score, collect(DISTINCT properties(s)) AS sources "
-    "OPTIONAL MATCH (node)-[r]-(other:Memory) WHERE other.status <> 'deleted' "
-    "RETURN properties(node) AS node, score, sources, "
+    "WITH node, score, parent_node_ids, collect(DISTINCT properties(s)) AS sources "
+    "OPTIONAL MATCH (node)-[r]-(other:Memory) WHERE other.status <> 'deleted' AND type(r) <> 'HAS_PARENT' "
+    "RETURN properties(node) AS node, parent_node_ids, score, sources, "
     "[link IN collect({relation_with: other.node_id, relation_type: type(r), evidence: r.evidence, "
     "from_node_id: startNode(r).node_id, to_node_id: endNode(r).node_id}) "
     "WHERE link.relation_with IS NOT NULL] AS relations ORDER BY score DESC"
 )
 _HIERARCHY_FIELDS = (
+    "WITH DISTINCT n OPTIONAL MATCH (n)-[:HAS_PARENT]->(p:Memory) "
     "RETURN n.node_id AS node_id, n.parent_node_id AS parent_node_id, "
-    "n.status AS status"
+    "collect(DISTINCT p.node_id) AS parent_node_ids, n.status AS status"
 )
 
 
 def _node_results(rows, generation: str) -> list[dict]:
-    return [
-        {
-            **dict(row["node"]),
-            "vector": row["node"].get(vector_property(generation)),
-            "score": row["score"],
-            "sources": row["sources"],
-            "relations": row["relations"],
-        }
-        for row in rows
-    ]
+    from embedding_client import DETAIL_FIELDS, fact_text
+
+    result = []
+    for row in rows:
+        stored = dict(row["node"])
+        parents = _stored_parents(
+            {
+                **stored,
+                "parent_node_ids": row.get(
+                    "parent_node_ids", stored.get("parent_node_ids", [])
+                ),
+            }
+        )
+        result.append(
+            {
+                **{
+                    key: value
+                    for key, value in stored.items()
+                    if key not in {*DETAIL_FIELDS, "parent_node_id", "parent_node_ids"}
+                    and not key.startswith("vector_")
+                },
+                "fact": fact_text(stored),
+                "parent_node_ids": parents,
+                "vector": stored.get(vector_property(generation)),
+                "score": row["score"],
+                "sources": row["sources"],
+                "relations": row["relations"],
+            }
+        )
+    return result
 
 
 def vector_property(generation: str) -> str:
@@ -428,7 +491,17 @@ class MemoryStore:
 
     def save_nodes(self, facts, relations, source, event_id, vectors, profile) -> dict:
         validate_capture(facts, relations, source, event_id)
-        from embedding_client import _check_vector
+        from embedding_client import (
+            DETAIL_FIELDS,
+            TEMPLATE_VERSION,
+            _check_vector,
+            fact_text,
+        )
+
+        if profile.get("template_version") != TEMPLATE_VERSION:
+            raise StoreError(
+                "reembed_required: rebuild embeddings before saving fact-text records."
+            )
 
         if set(vectors) != {fact.fact_key for fact in facts}:
             raise StoreError("invalid_vector: each fact needs exactly one vector.")
@@ -505,7 +578,7 @@ class MemoryStore:
                     else:
                         if legacy is None:
                             rows = tx.run(
-                                "MATCH (n:Memory) WHERE n.status = 'active' AND n.dedup_key IS NULL "
+                                "MATCH (n:Memory) WHERE n.status = 'active' AND (n.dedup_key IS NULL OR NOT (n.dedup_key STARTS WITH 'v2:')) "
                                 "RETURN properties(n) AS node"
                             )
                             legacy = {}
@@ -523,9 +596,16 @@ class MemoryStore:
                             ).consume()
                         else:
                             node_id = str(uuid.uuid4())
-                            values.pop("fact_key")
-                            values.pop("parent_fact_key")
-                            values.pop("parent_node_id")
+                            values["fact"] = fact_text(values)
+                            for name in (
+                                "fact_key",
+                                "parent_fact_key",
+                                "parent_node_id",
+                                "parent_fact_keys",
+                                "parent_node_ids",
+                                *DETAIL_FIELDS,
+                            ):
+                                values.pop(name)
                             values.update(
                                 node_id=node_id,
                                 created_on=_now(),
@@ -555,13 +635,12 @@ class MemoryStore:
                 ).consume()
                 sourced.add(node_id)
             for fact in facts:
-                parent = (
-                    ids[fact.parent_fact_key]
-                    if fact.parent_fact_key
-                    else fact.parent_node_id
+                parent_ids, parent_keys = _input_parents(fact)
+                parents = check_parent_ids(
+                    parent_ids + [ids[key] for key in parent_keys]
                 )
-                if parent:
-                    _set_parent(tx, ids[fact.fact_key], parent, preserve=True)
+                if parents:
+                    _set_parents(tx, ids[fact.fact_key], parents, merge=True)
             for relation in relations:
                 new_id = ids[relation.from_fact_key or relation.to_fact_key]
                 from_id, to_id = (
@@ -709,19 +788,20 @@ class MemoryStore:
             return _node_results(rows, generation)
 
     def set_parent(self, node_id: str, parent_node_id: str) -> dict:
-        check_text(node_id, required=True)
         check_text(parent_node_id, required=True)
-        if node_id == parent_node_id:
+        result = self.set_parents(node_id, [parent_node_id])
+        return {**result, "parent_node_id": parent_node_id}
+
+    def set_parents(self, node_id: str, parent_node_ids: list[str]) -> dict:
+        check_text(node_id, required=True)
+        parents = check_parent_ids(parent_node_ids)
+        if node_id in parents:
             raise StoreError("invalid_hierarchy: a node cannot be its own parent.")
 
         def save(tx):
             _lock(tx)
-            _set_parent(tx, node_id, parent_node_id)
-            return {
-                "status": "saved",
-                "node_id": node_id,
-                "parent_node_id": parent_node_id,
-            }
+            _set_parents(tx, node_id, parents)
+            return {"status": "saved", "node_id": node_id, "parent_node_ids": parents}
 
         with self._session() as session:
             return session.execute_write(save)
@@ -753,7 +833,10 @@ class MemoryStore:
             depth = 0
             while frontier and (graph_depth is None or depth < graph_depth):
                 rows = session.run(
-                    "MATCH (n:Memory) WHERE n.parent_node_id IN $ids AND n.status = 'active' "
+                    "MATCH (parent:Memory) WHERE parent.node_id IN $ids "
+                    "MATCH (n:Memory)-[:HAS_PARENT]->(parent) WHERE n.status = 'active' "
+                    + _HIERARCHY_FIELDS
+                    + " UNION MATCH (n:Memory) WHERE n.parent_node_id IN $ids AND n.status = 'active' "
                     + _HIERARCHY_FIELDS,
                     ids=sorted(frontier),
                 )
@@ -775,7 +858,11 @@ class MemoryStore:
             depth = 0
             while frontier and (graph_depth is None or depth < graph_depth):
                 parents = (
-                    {nodes[node_id].get("parent_node_id") for node_id in frontier}
+                    {
+                        parent
+                        for node_id in frontier
+                        for parent in _stored_parents(nodes[node_id])
+                    }
                     - {None, ""}
                     - seen
                 )

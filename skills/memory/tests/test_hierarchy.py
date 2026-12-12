@@ -18,7 +18,7 @@ import memory
 import memory_store as graph
 
 GEN = "gen_" + "a" * 32
-PROFILE = {"generation": GEN, "size": 2, "model": "test"}
+PROFILE = {"generation": GEN, "size": 2, "model": "test", "template_version": 2}
 
 
 @pytest.fixture(autouse=True)
@@ -80,12 +80,20 @@ class Session:
         if "RETURN n.parent_node_id AS parent_node_id" in query:
             n = self.nodes.get(params["id"])
             return (
-                Rows([{"parent_node_id": n.get("parent_node_id")}])
+                Rows(
+                    [
+                        {
+                            "parent_node_id": n.get("parent_node_id"),
+                            "parent_node_ids": n.get("parent_node_ids", []),
+                        }
+                    ]
+                )
                 if n and n["status"] != "deleted"
                 else Rows()
             )
-        if "SET n.parent_node_id = $parent" in query:
-            self.nodes[params["id"]]["parent_node_id"] = params["parent"]
+        if "MERGE (n)-[:HAS_PARENT]->(p)" in query:
+            self.nodes[params["id"]].pop("parent_node_id", None)
+            self.nodes[params["id"]]["parent_node_ids"] = list(params["parents"])
         if "CREATE (n:Memory)" in query:
             self.nodes[params["values"]["node_id"]] = dict(params["values"])
         if "n.dedup_key IS NULL" in query:
@@ -93,7 +101,8 @@ class Session:
                 [
                     {"node": n}
                     for n in self.nodes.values()
-                    if n["status"] == "active" and not n.get("dedup_key")
+                    if n["status"] == "active"
+                    and not n.get("dedup_key", "").startswith("v2:")
                 ]
             )
         if "RETURN n.node_id AS node_id" in query and "key" in params:
@@ -111,10 +120,28 @@ class Session:
             children = "n.parent_node_id IN $ids" in query
             return Rows(
                 [
-                    {k: n.get(k) for k in ("node_id", "parent_node_id", "status")}
+                    {
+                        k: n.get(k)
+                        for k in (
+                            "node_id",
+                            "parent_node_id",
+                            "parent_node_ids",
+                            "status",
+                        )
+                    }
                     for n in self.nodes.values()
                     if (
-                        n.get("parent_node_id") in params["ids"]
+                        bool(
+                            set(
+                                (n.get("parent_node_ids") or [])
+                                + (
+                                    [n["parent_node_id"]]
+                                    if n.get("parent_node_id")
+                                    else []
+                                )
+                            )
+                            & set(params["ids"])
+                        )
                         if children
                         else n["node_id"] in params["ids"]
                     )
@@ -341,7 +368,7 @@ def test_set_parent_moves_only_one_parent_reference():
     driver = example()
     result = graph.MemoryStore(driver).set_parent("project_a", "health")
     assert result["parent_node_id"] == "health"
-    assert driver.nodes["project_a"]["parent_node_id"] == "health"
+    assert driver.nodes["project_a"]["parent_node_ids"] == ["health"]
     assert driver.nodes["task"]["parent_node_id"] == "project_a"
 
 
@@ -365,7 +392,7 @@ def test_same_batch_parent_and_child_save_together(reverse):
     ]
     result = save(driver, facts[::-1] if reverse else facts)
     child = driver.nodes[result["fact_ids"]["child"]]
-    assert child["parent_node_id"] == result["fact_ids"]["parent"]
+    assert child["parent_node_ids"] == [result["fact_ids"]["parent"]]
     assert "parent_fact_key" not in child
     assert any("CaptureEvent" in q and "CREATE" in q for q, _ in driver.writes)
 
@@ -402,12 +429,10 @@ def test_resolved_duplicate_self_parent_rolls_back():
     assert driver.nodes == {} and not driver.writes
 
 
-def test_reused_fact_keeps_existing_parent_without_explicit_move():
+def test_reused_fact_adds_parent_without_losing_existing_parents():
     driver = example()
-    with pytest.raises(graph.StoreError, match="set_parent"):
-        save(driver, [graph.FactInput("a", "Fact project_a", parent_node_id="health")])
-    assert driver.nodes["project_a"]["parent_node_id"] == "work"
-    assert not driver.writes
+    save(driver, [graph.FactInput("a", "Fact project_a", parent_node_ids=["health"])])
+    assert set(driver.nodes["project_a"]["parent_node_ids"]) == {"work", "health"}
 
 
 def test_every_parent_capture_failure_rolls_back():
@@ -502,3 +527,210 @@ def test_parent_index_is_installed_by_existing_schema_command():
         "CREATE INDEX" in query and "n.parent_node_id" in query
         for query, _ in driver.calls
     )
+
+
+def test_multiple_parents_and_children_are_traversed_without_duplicate_nodes():
+    driver = Driver(
+        [
+            node("root"),
+            node("left", parent_node_ids=["root"]),
+            node("right", parent_node_ids=["root"]),
+            node("shared", parent_node_ids=["left", "right"]),
+            node("child_a", parent_node_ids=["shared"]),
+            node("child_b", parent_node_ids=["shared"]),
+            node("unrelated", parent_node_ids=["left"]),
+        ],
+        [("shared", 0.9)],
+    )
+    result = search(driver)
+    assert ids(result) == {"root", "left", "right", "shared", "child_a", "child_b"}
+    assert len(result) == len(ids(result))
+    shared = next(n for n in result if n["node_id"] == "shared")
+    assert set(shared["parent_node_ids"]) == {"left", "right"}
+    assert "parent_node_id" not in shared
+
+
+def test_capture_can_mix_saved_and_new_parents_in_same_transaction():
+    driver = Driver([node("saved")])
+    result = save(
+        driver,
+        [
+            graph.FactInput("a", "A parent fact"),
+            graph.FactInput(
+                "b",
+                "One shared detail",
+                parent_node_ids=["saved"],
+                parent_fact_keys=["a"],
+            ),
+        ],
+    )
+    child = driver.nodes[result["fact_ids"]["b"]]
+    assert set(child["parent_node_ids"]) == {"saved", result["fact_ids"]["a"]}
+    assert "parent_fact_keys" not in child
+
+
+def test_shared_ancestors_are_not_mistaken_for_cycles():
+    driver = Driver(
+        [
+            node("root"),
+            node("a", parent_node_ids=["root"]),
+            node("b", parent_node_ids=["root"]),
+            node("child"),
+        ]
+    )
+    result = graph.MemoryStore(driver).set_parents("child", ["a", "b", "a"])
+    assert result["parent_node_ids"] == ["a", "b"]
+    assert driver.nodes["child"]["parent_node_ids"] == ["a", "b"]
+    graph.MemoryStore(driver).set_parents("child", [])
+    assert driver.nodes["child"]["parent_node_ids"] == []
+
+
+def test_cycle_in_any_parent_path_rejects_whole_assignment():
+    driver = Driver(
+        [node("root"), node("a", parent_node_ids=["root", "child"]), node("child")]
+    )
+    with pytest.raises(graph.StoreError, match="cycle"):
+        graph.MemoryStore(driver).set_parents("child", ["root", "a"])
+    assert not driver.writes
+
+
+@pytest.mark.parametrize("parent_ids", [None, "root", [None], [""], [[]]])
+def test_bad_parent_lists_rejected_without_transaction(parent_ids):
+    driver = Driver([node("root"), node("child")])
+    with pytest.raises(graph.StoreError):
+        graph.MemoryStore(driver).set_parents("child", parent_ids)
+    assert not driver.calls
+
+
+def test_new_records_store_fact_text_without_dedicated_question_fields():
+    driver = Driver([])
+    result = save(
+        driver,
+        [graph.FactInput("a", "Mayank lives in Murrumbeena, Victoria, Australia.")],
+    )
+    stored = driver.nodes[result["fact_ids"]["a"]]
+    assert not {"what", "why", "who", "when", "how"} & set(stored)
+    assert stored["fact"] == "Mayank lives in Murrumbeena, Victoria, Australia."
+
+
+def test_legacy_input_qualifiers_are_folded_into_fact_instead_of_lost():
+    driver = Driver([])
+    result = save(
+        driver, [graph.FactInput("a", "Age is 45", who="Mayank", when="2026-12-12")]
+    )
+    stored = driver.nodes[result["fact_ids"]["a"]]
+    assert stored["fact"] == "Age is 45\nwho: Mayank\nwhen: 2026-12-12"
+    assert not {"what", "why", "who", "when", "how"} & set(stored)
+
+
+def test_normal_reads_show_only_vector_alias_and_preserve_old_qualifiers():
+    driver = Driver(
+        [
+            node(
+                "old",
+                who="Mayank",
+                when="2026",
+                **{
+                    graph.vector_property(GEN): [1, 0],
+                    "vector_gen_" + "b" * 32: [0, 1],
+                },
+            )
+        ],
+        [("old", 0.9)],
+    )
+    result = graph.MemoryStore(driver).find([1, 0], 10, GEN)[0]
+    assert result["vector"] == [1, 0]
+    assert not any(k.startswith("vector_") for k in result)
+    assert not {"what", "why", "who", "when", "how"} & set(result)
+    assert "who: Mayank" in result["fact"]
+    assert "when: 2026" in result["fact"]
+
+
+def test_old_fingerprint_is_reused_with_preserved_fact_qualifiers():
+    legacy = node(
+        "old", fact="Age is 45", what="Age is 45", who="Mayank", dedup_key="v1:old"
+    )
+    driver = Driver([legacy])
+    result = save(driver, [graph.FactInput("a", "Age is 45\nwho: Mayank")])
+    assert result["fact_ids"] == {"a": "old"}
+    assert result["created"] == 0
+    assert driver.nodes["old"]["dedup_key"].startswith("v2:")
+
+
+def test_set_parents_cli_forwards_full_list(monkeypatch, capsys):
+    store = Mock()
+    store.set_parents.return_value = {"status": "saved", "parent_node_ids": ["a", "b"]}
+    monkeypatch.setattr(
+        memory.sys,
+        "stdin",
+        io.StringIO('{"node_id":"child","parent_node_ids":["a","b"]}'),
+    )
+    monkeypatch.setattr(memory, "_driver", Mock())
+    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
+    assert memory.main(["set_parents"]) == 0
+    store.set_parents.assert_called_once_with("child", ["a", "b"])
+    assert json.loads(capsys.readouterr().out)["parent_node_ids"] == ["a", "b"]
+
+
+def test_old_embedding_template_blocks_capture_before_embedding(monkeypatch, capsys):
+    store = Mock()
+    store.profile.return_value = {**PROFILE, "template_version": 1}
+    monkeypatch.setattr(
+        memory.sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(
+                {
+                    "facts": [{"fact_key": "a", "fact": "One fact"}],
+                    "source": {"harness": "test", "conversation_id": "c"},
+                    "event_id": "e",
+                }
+            )
+        ),
+    )
+    monkeypatch.setattr(memory, "_driver", Mock())
+    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
+    monkeypatch.setattr(memory, "load_config", dict)
+    embed = Mock()
+    monkeypatch.setattr(memory, "_embed", embed)
+    assert memory.main(["save_nodes"]) == 1
+    assert json.loads(capsys.readouterr().err)["code"] == "reembed_required"
+    embed.assert_not_called()
+    store.save_nodes.assert_not_called()
+
+
+def test_downward_does_not_turn_up_through_a_shared_child():
+    driver = Driver(
+        [
+            node("root"),
+            node("a", parent_node_ids=["root"]),
+            node("b", parent_node_ids=["root"]),
+            node("shared", parent_node_ids=["a", "b"]),
+        ],
+        [("a", 0.9)],
+    )
+    assert ids(search(driver)) == {"a", "root", "shared"}
+
+
+def test_all_plural_parent_write_failures_roll_back():
+    facts = [graph.FactInput("detail", "One shared fact", parent_node_ids=["a", "b"])]
+    original = [
+        node("root"),
+        node("a", parent_node_ids=["root"]),
+        node("b", parent_node_ids=["root"]),
+    ]
+    successful = Driver(copy.deepcopy(original))
+    save(successful, facts)
+    for step in range(1, len(successful.writes) + 1):
+        driver = Driver(copy.deepcopy(original), fail_at=step)
+        with pytest.raises(RuntimeError):
+            save(driver, facts)
+        assert set(driver.nodes) == {"root", "a", "b"}
+        assert not driver.writes
+
+
+def test_semantic_writer_cannot_bypass_parent_cycle_validation():
+    with pytest.raises(graph.StoreError):
+        graph.validate_existing_relations(
+            [graph.ExistingRelationInput("a", "b", "HAS_PARENT")], "test", "e"
+        )

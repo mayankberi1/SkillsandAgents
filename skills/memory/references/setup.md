@@ -92,4 +92,21 @@ Setup returns `operation`, `code`, `error`, and `next_step` with a nonzero exit 
 
 ## Hierarchy setup
 
-`save_nodes` creates the indexed parent property as part of its normal schema check. Existing records have no inferred parent. Use the supported `set_parent` command for intended assignments; it changes no fact text, vector, or semantic link. `search_context` follows the assigned hierarchy without a centre-node check. This code change does not migrate existing data or require a new database/service.
+`save_nodes` keeps the old parent-property index for legacy reads; new hierarchy traversal uses typed parent links. Existing records have no inferred parent. Use the supported `set_parents` command for intended assignments; it changes no fact text, vector, or semantic link. `search_context` follows the assigned hierarchy without a centre-node check. This code change does not migrate existing data or require a new database/service.
+
+
+## Fact-text upgrade
+
+New nodes store `fact` as the claim; the five question words guide the model, not separate database properties. Older five-field records remain intact, and normal reads fold their nonempty qualifiers into the displayed fact text. Legacy inputs remain accepted for compatibility, but new inputs should use fact only.
+
+This format uses embedding template 2. Existing template-1 vectors remain readable. `status` reports pending_rebuild and capture returns reembed_required until a supported rebuild completes:
+
+```text
+uv run --script scripts/memory.py reembed
+```
+
+If the database is empty and reembed returns no_facts, run `config set-embedding --base-url URL --model MODEL` with the existing endpoint/model to stage the current format, then save the first fact. No old vectors need rebuilding in that case.
+
+The rebuild uses the configured embedding model and endpoint, preserves old vector properties/indexes, and switches the active version only after the full new set commits. Do not delete old fields or bypass the skill. Normal reads expose only the active `vector` alias; raw export and internal storage retain version fields. No rebuild or data rewrite is performed by installing these instructions.
+
+New parent assignments use HAS_PARENT links and can have several parents/children. Old singular references stay readable and convert only when an assignment is made. Use set_parents for a full intended parent set; an empty list explicitly detaches it. The old set_parent command still replaces the set with a single parent. Semantic remove_links does not edit hierarchy; use set_parents for that.

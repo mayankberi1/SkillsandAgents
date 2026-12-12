@@ -28,7 +28,7 @@ PROFILE = {
     "base_url": "https://api.example/v1",
     "model": "test",
     "size": 2,
-    "template_version": 1,
+    "template_version": 2,
     "api_key_ref": "",
 }
 SOURCE = graph.SourceInput("test", "chat")
@@ -100,7 +100,7 @@ def test_bad_vectors(vector):
 
 
 def test_fact_template():
-    assert embedding.fact_text({"what": "a"}) == "what: a\nwhy: \nwho: \nwhen: \nhow: "
+    assert embedding.fact_text({"what": "a"}) == "a"
     assert embedding._check_vector([1, 0.5]) == [1.0, 0.5]
 
 
@@ -1865,3 +1865,36 @@ def test_remove_links_cli_forwards_selected_nodes(monkeypatch, capsys):
     )
     store.remove_links.assert_called_once_with("EXTENDS", ["a", "b"])
     assert json.loads(capsys.readouterr().out)["removed"] == 1
+
+
+def test_status_reports_old_fact_template_needs_rebuild(monkeypatch):
+    store = Mock()
+    store.profile.return_value = {**PROFILE, "template_version": 1}
+    monkeypatch.setattr(memory, "_driver", Mock())
+    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
+    monkeypatch.setattr(memory, "load_config", dict)
+    result = memory.cmd_status(SimpleNamespace())
+    assert result["pending_rebuild"] is True
+    store.close.assert_called_once()
+
+
+def test_reembed_stages_current_template_and_preserves_old_config(monkeypatch):
+    old = {**PROFILE, "template_version": 1}
+    store = Mock()
+    store.snapshot.return_value = (
+        0,
+        [{"node_id": "old", "fact": "One fact", "who": "Mayank"}],
+    )
+    monkeypatch.setattr(memory, "_driver", Mock())
+    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
+    monkeypatch.setattr(memory, "load_config", lambda: {"embedding": old})
+    embed = Mock(return_value=[[1, 0]])
+    monkeypatch.setattr(memory, "_embed", embed)
+    result = memory.cmd_reembed(SimpleNamespace(base_url=None, model=None))
+    assert result["status"] == "switched"
+    new_profile = store.replace_vectors.call_args.args[-1]
+    assert new_profile["template_version"] == embedding.TEMPLATE_VERSION == 2
+    assert new_profile["generation"] != old["generation"]
+    assert old["template_version"] == 1
+    assert embed.call_args.args[0] == ["One fact\nwho: Mayank"]
+    store.close.assert_called_once()

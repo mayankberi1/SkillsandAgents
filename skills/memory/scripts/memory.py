@@ -35,6 +35,7 @@ from memory_store import (
     MemoryStore,
     RelationInput,
     SourceInput,
+    check_parent_ids,
     check_text,
     validate_capture,
     validate_existing_relations,
@@ -140,9 +141,6 @@ def _capture(payload):
     relations = _records(RelationInput, payload.get("relations", []))
     source = _records(SourceInput, [payload.get("source", {})])[0]
     event = payload.get("event_id", "")
-    for fact in facts:
-        if not fact.what:
-            fact.what = fact.fact
     validate_capture(facts, relations, source, event)
     return facts, relations, source, event
 
@@ -172,6 +170,10 @@ def cmd_save_nodes(args) -> dict:
         profile = store.profile(
             config.get("embedding"), pending=config.get("pending_embedding")
         )
+        if profile.get("template_version") != embedding_client.TEMPLATE_VERSION:
+            raise MemoryError(
+                "reembed_required: run reembed before saving fact-text records."
+            )
         vectors = _embed(
             [embedding_client.fact_text(asdict(fact)) for fact in facts], profile
         )
@@ -204,13 +206,20 @@ def cmd_link_nodes(args) -> dict:
 
 
 def cmd_set_parent(args) -> dict:
-    payload = _payload(args, {"node_id", "parent_node_id"})
+    plural = getattr(args, "command", "set_parent") == "set_parents"
+    field_name = "parent_node_ids" if plural else "parent_node_id"
+    payload = _payload(args, {"node_id", field_name})
     check_text(payload.get("node_id"), required=True)
-    check_text(payload.get("parent_node_id"), required=True)
+    if plural:
+        check_parent_ids(payload.get(field_name))
+    else:
+        check_text(payload.get(field_name), required=True)
     store = MemoryStore(_driver())
     try:
         store.ensure_schema()
-        return store.set_parent(payload["node_id"], payload["parent_node_id"])
+        if plural:
+            return store.set_parents(payload["node_id"], payload[field_name])
+        return store.set_parent(payload["node_id"], payload[field_name])
     finally:
         store.close()
 
@@ -278,7 +287,9 @@ def cmd_status(args) -> dict:
             "embedding_base_url": profile["base_url"],
             "size": profile.get("size"),
             "generation": profile["generation"],
-            "pending_rebuild": any(
+            "pending_rebuild": profile.get("template_version", 1)
+            != embedding_client.TEMPLATE_VERSION
+            or any(
                 config.get("pending_embedding", profile).get(key) != profile.get(key)
                 for key in ("base_url", "model", "api_key_ref", "template_version")
             ),
@@ -322,13 +333,19 @@ def cmd_reembed(args) -> dict:
         target = _profile(args.base_url, args.model)
     if not target:
         raise MemoryError("embedding_unconfigured: set the endpoint first.")
-    profile = {**target, "generation": "gen_" + uuid.uuid4().hex}
+    profile = {
+        **target,
+        "generation": "gen_" + uuid.uuid4().hex,
+        "template_version": embedding_client.TEMPLATE_VERSION,
+    }
     store = MemoryStore(_driver())
     try:
         store.ensure_schema()
         revision, rows = store.snapshot()
         if not rows:
-            raise MemoryError("no_facts: save a fact before rebuilding vectors.")
+            raise MemoryError(
+                "no_facts: configure the same embedding endpoint/model with set-embedding, then save the first fact."
+            )
         vectors = _embed([embedding_client.fact_text(row) for row in rows], profile)
         profile["size"] = len(vectors[0])
         store.ensure_vector_index(profile["generation"], profile["size"])
@@ -363,9 +380,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--depth", type=int)
     p.add_argument("--min-score", type=float)
     p.set_defaults(func=cmd_find)
-    p = sub.add_parser("set_parent")
-    p.add_argument("--input", help="JSON file; defaults to standard input.")
-    p.set_defaults(func=cmd_set_parent)
+    for name in ("set_parent", "set_parents"):
+        p = sub.add_parser(name)
+        p.add_argument("--input", help="JSON file; defaults to standard input.")
+        p.set_defaults(func=cmd_set_parent)
     p = sub.add_parser("remove_links")
     p.add_argument("--relation-type", required=True)
     p.add_argument(

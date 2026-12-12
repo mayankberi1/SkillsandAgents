@@ -12,9 +12,11 @@ import json
 import math
 import socket
 import ssl
+import unicodedata
 import urllib.parse
 
-TEMPLATE_VERSION = 1
+TEMPLATE_VERSION = 2
+DETAIL_FIELDS = ("what", "why", "who", "when", "how")
 MAX_RESPONSE = 32 * 1024 * 1024
 
 
@@ -79,9 +81,15 @@ def check_base_url(base_url: str) -> str:
 
 
 def fact_text(fact: dict) -> str:
-    return "\n".join(
-        f"{key}: {fact.get(key, '')}" for key in ("what", "why", "who", "when", "how")
-    )
+    text = fact.get("fact") or fact.get("what", "")
+    parts = [text] if text else []
+    for name in DETAIL_FIELDS:
+        value = fact.get(name, "")
+        if value and " ".join(unicodedata.normalize("NFC", value).split()) != " ".join(
+            unicodedata.normalize("NFC", text).split()
+        ):
+            parts.append(f"{name}: {value}")
+    return "\n".join(parts)
 
 
 def _check_vector(vector: object) -> list[float]:

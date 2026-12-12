@@ -80,7 +80,9 @@ def error_result(exc: Exception, operation: str, *, safe: bool = False) -> dict:
                     "database_failed: the database could not complete the operation."
                 )
     code = message.partition(":")[0]
-    if code.startswith("database_"):
+    if code == "reembed_required":
+        next_step = "Run reembed with the configured model. Old vectors remain active until the new build succeeds."
+    elif code.startswith("database_"):
         next_step = "Run Memory status. Check the database service and saved credentials; report query or constraint errors for repair."
     elif code.startswith("embedding_") or code in {
         "invalid_vector",

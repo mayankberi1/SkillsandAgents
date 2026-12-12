@@ -3,9 +3,9 @@
 Date: 2026-12-11  
 Epic: EP-05 scope 10  
 Feature: BL-039 scope 10  
-Requirements: revision 17
+Requirements: revision 18
 Backlog: revision 245, approved under queue revision 26  
-Stage: revision 17 requires most-specific parents and missing-parent creation
+Stage: revision 18 supports multiple parents and fact-text records
 
 ## Goal
 
@@ -23,7 +23,7 @@ Save selected, sourced facts from connected Deep Agents and OpenCode chats as no
 - Save a candidate automatically after the Memory client checks its fields, source, and safety rules.
 - Keep full messages and tool results only while the current operation runs. Save facts and source references, not full event content.
 - Keep facts until the user deletes them. Do not delete the source from its original app.
-- Store the fact as a node with `what`, `why`, `who`, `when`, and `how` fields, plus source, time, confidence, state, and vector details.
+- Store the fact as a node with one complete fact text, plus source, creation time, confidence, state, parent references, and vector details. Who/what/when/where/why/how guide the claim text.
 - Store `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS` links in either direction between a new node and a retrieved existing node.
 - When the model saves an `updates` link, mark its target as superseded automatically, regardless of when that node was stored. Keep the old node and its source for history.
 - Keep both nodes active for `SUPPORTS`, `CONTRADICTS`. Search may follow every link in either direction.
@@ -87,7 +87,7 @@ Save selected, sourced facts from connected Deep Agents and OpenCode chats as no
 |---|---|---|
 | MEM-07 | Each harness calls the independent Memory skill for every user message. It passes the message text and available source reference. It also passes delegated messages when its instructions expose them. Report when a harness does not pass a message or source. | Read the harness instructions and confirm they require a Memory call for every user message. Check that the skill accepts the message text and source reference. Record that delegated messages remain unavailable unless the harness passes them. |
 | MEM-08 | Accept `message_text` from the harness. Have the running model propose useful facts and supported links to existing nodes returned by the first prompt search. Pass both proposals to one `save_nodes` call. Save only proposals that pass Memory validation. Do not save a question, joke, temporary detail, or unsupported guess as a durable fact. | Call the skill with a direct fact, a question, a temporary detail, and an unsupported claim. Confirm that the model returns structured fact and relation proposals, links use returned existing nodes, and only valid durable facts save. |
-| MEM-09 | Store each fact as a node. Include `what`, `why`, `who`, `when`, and `how` when the source provides them. Store source references, learned time, confidence, current state, and vector model details. | Read saved records and confirm fields match the source. Confirm that missing source fields remain empty instead of guessed. |
+| MEM-09 | Store each fact as a node. Include relevant known who/what/when/where/why/how details inside the fact claim, not separate fields. Store source references, learned time, confidence, current state, and vector model details. | Read saved records and confirm fields match the source. Confirm that missing source fields remain empty instead of guessed. |
 | MEM-10 | Store directed `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS` links between new nodes and retrieved existing nodes in either direction, without automatic reverse copies. Keep all five links searchable in both directions. Only `UPDATES` marks the link target superseded; other links keep both nodes active. | Save a new fact for each link type. Check the link direction and type. Confirm `SUPPORTS`, `CONTRADICTS` keep both nodes active. For `UPDATES`, confirm the chosen target is superseded and the source state is unchanged by that link. |
 | MEM-11 | Keep the source reference and time with every saved fact. Do not save full messages, full tool results, passwords, tokens, or payment numbers. | Inspect the database after sample events that contain each excluded data type. Confirm the fact and source reference remain, while the excluded content does not. |
 | MEM-12 | Keep one result when an app sends the same event more than once. Do not restore a deleted fact when an old event is replayed. | Process one event twice, delete its fact, then replay the event. Confirm one result before deletion and no active result after deletion. |
@@ -184,3 +184,12 @@ Save one independent fact per node. Parent metadata can use a saved ID or a same
 For each new fact, choose the most specific relevant parent and reuse existing facts. Create one or more missing source-supported parent facts so the detail connects to the existing tree. Do not place every detail directly under the profile. Each parent and child remains one self-contained micro fact; qualifiers identify the actual subject without adding unrelated claims. Do not infer missing ownership/brands/models or use empty category nodes. If a needed fact or subject identity is unknown, ask and defer that branch.
 
 Check potential parent duplicates through the existing context or a private supported export, not a second link-target vector search. Save same-source missing parents and details in one parent-first batch with parent_fact_key; use parent_node_id for existing parents. Separate different source groups without false attribution. Initial parent assignments commit with facts and known links. If a needed saved parent is unconnected, create its supported missing ancestors and use set_parent to connect it before capturing new details. Keep an existing valid parent. No Python/API change or broad historical migration is required.
+
+
+## Multiple parents and fact text — 2026-12-12
+
+A node can have several parents and children, with no cycles. Accept saved parent_node_ids and local parent_fact_keys lists together, deduplicate parent IDs, and store typed HAS_PARENT edges. Children are inverse links. Capture adds supported parents to a reused node. Explicit set_parents replaces its full set; empty means detach. Keep singular inputs/old parent properties readable for compatibility, with no broad live migration. Shared-ancestor paths must not be mistaken for cycles or duplicate returned nodes.
+
+New nodes store one claim in fact and do not store separate what/why/who/when/how fields. Those words instruct the model to include relevant supported details in that claim. Legacy input/record qualifiers are folded into fact text instead of lost. Identity v2 uses normalized final text and can reuse prior keys/records. Preserve source/status/created-on metadata.
+
+The user chose vector-only normal output while retaining versioned database fields. Normal reads hide internal vector_gen properties and expose only vector; context still omits arrays and raw exports retain version data. Use text template2 and require safe reembed before capture into a template1 generation. Old reads remain available until the new vector set commits. No model or live-data operation is authorized by the source change.
