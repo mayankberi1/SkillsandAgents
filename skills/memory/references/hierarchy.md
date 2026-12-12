@@ -14,7 +14,7 @@ For an existing node, use:
 {"node_id": "child-id", "parent_node_ids": ["parent-a", "parent-b"]}
 ```
 
-Pass it to `set_parents --input parents.json`. This explicitly replaces the full parent set; an empty list detaches all parents. New capture adds its supplied parents to a reused fact without removing existing parents. The old single-parent input fields and set_parent command remain compatible; set_parent replaces the set with one parent, so use the plural operation for multiple parents. Old parent_node_id data remains readable; a touched assignment converts that node's old reference to a parent ID list. There is no broad migration.
+Pass it to `set_parents --input parents.json`. This explicitly replaces the full parent set; an empty list detaches all parents. New capture adds its supplied parents to a reused fact without removing existing parents. Use the plural operation for multiple parents.
 
 For a corrected micro fact, include all known parent references in the replacement proposal. No command automatically moves an old node's children. Use only intended assignments; do not replace the parent set to remove a valid branch merely because another branch applies.
 
@@ -29,7 +29,7 @@ For a corrected micro fact, include all known parent references in the replaceme
 7. For facts from the same source, put missing parents before their details in one `save_nodes` batch. Use unique fact keys and `parent_fact_keys` for new parents. Use `parent_node_ids` for saved parents. Include both lists if the fact has both kinds of parent. Resolve the complete chain before submitting it; the command saves facts, parent assignments, sources, and known semantic links together or rolls back the batch.
 8. If the missing parents and details come from different sources, retain each actual source and save the source groups in parent-before-child order. Wait for the earlier result and use its returned IDs. Keep stable distinct event IDs for those groups and reuse them on retries. Do not attribute an earlier sourced parent to the current message.
 
-Retain an existing node's valid parents. If a required saved parent is unconnected, first save its supported missing ancestors, then attach that saved node with `set_parents` before saving new details beneath it. Use distinct stable event IDs for any separate capture batches. Add another supported parent when a fact belongs to another branch; do not remove an existing valid parent to fit it into one branch. For newly created facts, include the parent in the initial save instead of adding it later. Do not perform a broad reorganization of old records. The parent reference itself makes the tree connection; add semantic relations only when their meanings and supported command inputs justify them. Do not add automatic reverse links .
+Retain an existing node's valid parents. If a required saved parent is unconnected, first save its supported missing ancestors, then attach that saved node with `set_parents` before saving new details beneath it. Use distinct stable event IDs for any separate capture batches. Add another supported parent when a fact belongs to another branch; do not remove an existing valid parent to fit it into one branch. For newly created facts, include the parent in the initial save instead of adding it later. Do not perform a broad reorganization of old records. The parent reference itself makes the tree connection; add semantic relations only when their meanings and supported command inputs justify them. Do not add automatic reverse links.
 
 ### Example: two missing parents
 

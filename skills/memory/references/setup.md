@@ -92,7 +92,7 @@ Setup returns `operation`, `code`, `error`, and `next_step` with a nonzero exit 
 
 ## Hierarchy setup
 
-`save_nodes` keeps the old parent-property index for legacy reads; new hierarchy traversal uses typed parent links. Existing records have no inferred parent. Use the supported `set_parents` command for intended assignments; it changes no fact text, vector, or semantic link. `search_context` follows the assigned hierarchy without a centre-node check. This code change does not migrate existing data or require a new database/service.
+Use `set_parents` to assign parent IDs. It changes no fact text, vector, or semantic link. `search_context` follows the assigned hierarchy without a centre-node check.
 
 
 ## Fact-text upgrade
@@ -109,4 +109,4 @@ If the database is empty and reembed returns no_facts, run `config set-embedding
 
 The rebuild uses the configured embedding model and endpoint, preserves old vector properties/indexes, and switches the active version only after the full new set commits. Do not delete old fields or bypass the skill. Normal reads expose only the active `vector` alias; raw export and internal storage retain version fields. No rebuild or data rewrite is performed by installing these instructions.
 
-New parent assignments use parent ID lists and can have several parents/children. Old singular references stay readable and convert only when an assignment is made. Use set_parents for a full intended parent set; an empty list explicitly detaches it. The old set_parent command still replaces the set with a single parent. Semantic remove_links does not edit hierarchy; use set_parents for that.
+Parent assignments use parent ID lists and can have several parents and children. Use set_parents for a full intended parent set; an empty list detaches it. Semantic remove_links does not edit hierarchy; use set_parents for that.

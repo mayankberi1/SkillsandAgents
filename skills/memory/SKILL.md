@@ -102,11 +102,11 @@ Compare each proposed fact with the active memories returned by the first search
 
 When an active memory has the same meaning and all the same details, use its saved `fact` text in the save proposal. Keep the current source and event ID. Do not treat a close vector score as proof of the same fact. Keep different people, times, conditions, and changed or conflicting details separate. If you cannot confirm a match, do not claim that a reworded duplicate was excluded.
 
-`save_nodes` reuses an active node when the final fact text matches after Unicode and space normalization. It preserves case and punctuation. Older five-field inputs are accepted only for compatibility and their nonempty qualifiers are folded into the fact text. New nodes do not store separate five-question fields. Request keys, confidence, source, and embedding model do not change this match. Reuse keeps the saved node ID, original details, and vector; it adds the current source once per node per event. Different request keys with the same content return the same saved node ID. Each request key must still be unique.
+`save_nodes` reuses an active node when the final fact text matches after Unicode and space normalization. It preserves case and punctuation. New nodes do not store separate five-question fields. Request keys, confidence, source, and embedding model do not change this match. Reuse keeps the saved node ID, original details, and vector; it adds the current source once per node per event. Different request keys with the same content return the same saved node ID. Each request key must still be unique.
 
 Results include `fact_ids`, `created`, `reused`, and `skipped_self_links`. A link that resolves to the same node at both ends is skipped. Exact existing links are reused; reverse copies of the same link type reject the whole request. `UPDATES` removes the target's active duplicate key when it supersedes that target. Deleted or superseded facts are not reused as active facts.
 
-Older active nodes with an old or missing duplicate key are checked on a lookup miss. If several older nodes match, Memory uses the earliest one and leaves existing duplicates unchanged. This check can take longer on a large older database. The model handles wording differences; the database check does not prove equal meaning for different text.
+The model handles wording differences; the database check does not prove equal meaning for different text.
 
 ## Links learned after capture
 
