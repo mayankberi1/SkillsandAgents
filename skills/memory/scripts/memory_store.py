@@ -6,8 +6,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
+import unicodedata
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -96,6 +99,17 @@ def validate_fact(fact: FactInput) -> None:
             check_text(value, required=key in {"fact_key", "fact"}, limit=2000)
 
 
+def _fact_identity(values: dict) -> str:
+    fields = []
+    for name in ("fact", "what", "why", "who", "when", "how"):
+        value = values.get(name) or (values.get("fact", "") if name == "what" else "")
+        if not isinstance(value, str):
+            raise StoreError("invalid_fact: stored fact fields are not text.")
+        fields.append(" ".join(unicodedata.normalize("NFC", value).split()))
+    encoded = json.dumps(fields, ensure_ascii=False, separators=(",", ":")).encode()
+    return "v1:" + hashlib.sha256(encoded).hexdigest()
+
+
 def validate_relations(relations: list[RelationInput], fact_keys: set[str]) -> None:
     seen = set()
     for relation in relations:
@@ -177,16 +191,31 @@ def validate_existing_relations(
         seen.add(pair)
 
 
-def _create_relation(
+def _save_relation(
     tx, from_id: str, to_id: str, relation_type: str, evidence: str
-) -> str:
+) -> tuple[str, bool]:
+    existing = list(
+        tx.run(
+            f"MATCH (a:Memory {{node_id: $from_id}})-[r:{relation_type}]-(b:Memory {{node_id: $to_id}}) "
+            "WHERE a.status IN ['active', 'superseded'] AND b.status IN ['active', 'superseded'] "
+            "RETURN r.link_id AS link_id, startNode(r).node_id AS from_node_id",
+            from_id=from_id,
+            to_id=to_id,
+        )
+    )
+    if any(row["from_node_id"] != from_id for row in existing):
+        raise StoreError(
+            "invalid_relation: a reverse link of this type already exists."
+        )
+    if existing:
+        return existing[0]["link_id"], False
     link_id = str(uuid.uuid4())
     row = tx.run(
         "MATCH (a:Memory {node_id: $from_node_id}), (b:Memory {node_id: $to_node_id}) "
         "WHERE a.status IN ['active', 'superseded'] AND b.status IN ['active', 'superseded'] "
         f"CREATE (a)-[r:{relation_type}]->(b) "
         "SET r.link_id = $link_id, r.evidence = $evidence, r.created_on = $created "
-        "FOREACH (_ IN CASE WHEN $updates THEN [1] ELSE [] END | SET b.status = 'superseded') "
+        "FOREACH (_ IN CASE WHEN $updates THEN [1] ELSE [] END | SET b.status = 'superseded' REMOVE b.dedup_key) "
         "RETURN r.link_id AS id",
         from_node_id=from_id,
         to_node_id=to_id,
@@ -197,7 +226,7 @@ def _create_relation(
     ).single()
     if not row:
         raise StoreError("invalid_relation: a node is missing or deleted.")
-    return link_id
+    return link_id, True
 
 
 def vector_property(generation: str) -> str:
@@ -232,6 +261,7 @@ class MemoryStore:
         with self._session() as session:
             for label, field in (
                 ("Memory", "node_id"),
+                ("Memory", "dedup_key"),
                 ("MemoryState", "id"),
                 ("EmbeddingGeneration", "generation"),
                 ("SourceRef", "source_ref"),
@@ -347,14 +377,60 @@ class MemoryStore:
                 profile=profile,
             ).consume()
             ids = {}
+            known = {}
+            legacy = None
+            sourced = set()
+            created = 0
+            skipped_self_links = 0
             for fact in facts:
-                node_id = str(uuid.uuid4())
-                ids[fact.fact_key] = node_id
                 values = asdict(fact)
-                values.pop("fact_key")
-                values.update(node_id=node_id, created_on=_now(), status="active")
-                values[prop] = vectors[fact.fact_key]
-                tx.run("CREATE (n:Memory) SET n = $values", values=values).consume()
+                key = _fact_identity(values)
+                node_id = known.get(key)
+                if not node_id:
+                    match = tx.run(
+                        "MATCH (n:Memory {dedup_key: $key}) WHERE n.status = 'active' "
+                        "RETURN n.node_id AS node_id",
+                        key=key,
+                    ).single()
+                    if match:
+                        node_id = match["node_id"]
+                    else:
+                        if legacy is None:
+                            rows = tx.run(
+                                "MATCH (n:Memory) WHERE n.status = 'active' AND n.dedup_key IS NULL "
+                                "RETURN properties(n) AS node"
+                            )
+                            legacy = {}
+                            for row in sorted(
+                                (dict(r["node"]) for r in rows),
+                                key=lambda n: (n.get("created_on", ""), n["node_id"]),
+                            ):
+                                legacy.setdefault(_fact_identity(row), row["node_id"])
+                        node_id = legacy.get(key)
+                        if node_id:
+                            tx.run(
+                                "MATCH (n:Memory {node_id: $id}) SET n.dedup_key = $key",
+                                id=node_id,
+                                key=key,
+                            ).consume()
+                        else:
+                            node_id = str(uuid.uuid4())
+                            values.pop("fact_key")
+                            values.update(
+                                node_id=node_id,
+                                created_on=_now(),
+                                status="active",
+                                dedup_key=key,
+                            )
+                            values[prop] = vectors[fact.fact_key]
+                            tx.run(
+                                "CREATE (n:Memory) SET n = $values", values=values
+                            ).consume()
+                            created += 1
+                    known[key] = node_id
+                ids[fact.fact_key] = node_id
+                if node_id in sourced:
+                    continue
                 source_values = asdict(source)
                 source_values.update(
                     source_ref=str(uuid.uuid4()),
@@ -367,6 +443,7 @@ class MemoryStore:
                     id=node_id,
                     source=source_values,
                 ).consume()
+                sourced.add(node_id)
             for relation in relations:
                 new_id = ids[relation.from_fact_key or relation.to_fact_key]
                 from_id, to_id = (
@@ -374,7 +451,10 @@ class MemoryStore:
                     if relation.from_fact_key
                     else (relation.relation_with, new_id)
                 )
-                _create_relation(
+                if from_id == to_id:
+                    skipped_self_links += 1
+                    continue
+                _save_relation(
                     tx, from_id, to_id, relation.relation_type, relation.evidence
                 )
             tx.run(
@@ -388,7 +468,13 @@ class MemoryStore:
                 "MATCH (s:MemoryState {id: 'memory'}) SET s.active_generation = $generation",
                 generation=profile["generation"],
             ).consume()
-            return {"status": "saved", "fact_ids": ids}
+            return {
+                "status": "saved",
+                "fact_ids": ids,
+                "created": created,
+                "reused": len(facts) - created,
+                "skipped_self_links": skipped_self_links,
+            }
 
         with self._session() as session:
             return session.execute_write(save)
@@ -410,34 +496,15 @@ class MemoryStore:
             ids = []
             created = 0
             for relation in relations:
-                existing = list(
-                    tx.run(
-                        f"MATCH (a:Memory {{node_id: $from_id}})-[r:{relation.relation_type}]-(b:Memory {{node_id: $to_id}}) "
-                        "WHERE a.status IN ['active', 'superseded'] AND b.status IN ['active', 'superseded'] "
-                        "RETURN r.link_id AS link_id, startNode(r).node_id AS from_node_id",
-                        from_id=relation.from_node_id,
-                        to_id=relation.to_node_id,
-                    )
+                link_id, was_created = _save_relation(
+                    tx,
+                    relation.from_node_id,
+                    relation.to_node_id,
+                    relation.relation_type,
+                    relation.evidence,
                 )
-                if any(
-                    row["from_node_id"] != relation.from_node_id for row in existing
-                ):
-                    raise StoreError(
-                        "invalid_relation: a reverse link of this type already exists."
-                    )
-                if existing:
-                    ids.append(existing[0]["link_id"])
-                else:
-                    ids.append(
-                        _create_relation(
-                            tx,
-                            relation.from_node_id,
-                            relation.to_node_id,
-                            relation.relation_type,
-                            relation.evidence,
-                        )
-                    )
-                    created += 1
+                ids.append(link_id)
+                created += int(was_created)
             tx.run(
                 "CREATE (e:LinkEvent {harness: $harness, event_id: $event_id, link_ids: $ids, "
                 "status: 'saved', created_on: $created_on})",

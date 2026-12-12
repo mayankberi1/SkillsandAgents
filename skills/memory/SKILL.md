@@ -25,7 +25,7 @@ If a step needs the user, give the exact steps for their OS, actual paths and co
 2. Read the message text. Select durable facts only. Do not select questions, jokes, temporary details, or unsupported guesses. Leave unsupported detail fields empty. Do not guess.
 3. Propose links between a new fact and an existing node returned by the first prompt search. Choose the direction from the meaning of the relationship. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, `RELATED_TO`. Use `from_fact_key` for new-to-existing or `to_fact_key` for existing-to-new. Do not run another search for link targets.
 4. Prepare facts and all links supported by the current message together. Send one `save_nodes` call with the facts, relations, source, and event ID. Python validates every proposal, creates the vectors, and saves facts, vectors, sources, the replay marker, links, and any superseded states in one database transaction. All writes commit together or none. Do not save facts first and add their already-known links in a second call.
-5. If the model finds no supported new or changed facts, skip the save call. Do not force a save.
+5. If the model finds no supported facts to save or confirm, skip the save call. Do not force a save.
 6. Report failures plainly. A confirmed validation or rollback failure saves no facts or links. If a connection fails during commit, the result can be unknown; say that save is not confirmed and retry the same event ID. Do not claim success or no writes when the outcome is unknown.
 
 ## Commands
@@ -85,6 +85,18 @@ When setup is missing, pause the memory operation and follow the confirmed setup
 BL-039 provides capture and explicit `find`. Search before each reply, graph expansion, and context compaction follow in BL-049. Until then, use targets from an explicit `find` result already available in this turn. Do not claim the full search flow is installed.
 
 Do not create an automatic reverse link for the same connection. Link direction states meaning; a second link is not needed for the planned traversal in both directions. In particular, `new UPDATES old` must not produce `old UPDATES new`. A genuine relationship learned in a later message between existing facts may use a supported skill operation; it must not be a second step for links already known during the original capture. `UPDATES` supersedes its actual target, including a newly saved fact if an existing fact replaces it. Choose that direction from the facts, not from the order in which nodes were stored.
+
+## Avoid duplicate memories
+
+Compare each proposed fact with the active memories returned by the first search. If no memory result is available, use one supported `find` call with a short fact query before saving. Use that result for both duplicate checks and links; do not run a second search for links. Do not send a full message that can contain secrets as the query.
+
+When an active memory has the same meaning and all the same details, use its saved `fact`, `what`, `why`, `who`, `when`, and `how` values in the save proposal. Keep the current source and event ID. Do not treat a close vector score as proof of the same fact. Keep different people, times, conditions, and changed or conflicting details separate. If you cannot confirm a match, do not claim that a reworded duplicate was excluded.
+
+`save_nodes` reuses an active node when these six text fields match after Unicode and space normalization. It preserves case and punctuation. An empty `what` uses `fact`. Request keys, confidence, source, and embedding model do not change this match. Reuse keeps the saved node ID, original details, and vector; it adds the current source once per node per event. Different request keys with the same content return the same saved node ID. Each request key must still be unique.
+
+Results include `fact_ids`, `created`, `reused`, and `skipped_self_links`. A link that resolves to the same node at both ends is skipped. Exact existing links are reused; reverse copies of the same link type reject the whole request. `UPDATES` removes the target's active duplicate key when it supersedes that target. Deleted or superseded facts are not reused as active facts.
+
+Older active nodes without a duplicate key are checked on a lookup miss. If several older nodes match, Memory uses the earliest one and leaves existing duplicates unchanged. This check can take longer on a large older database. The model handles wording differences; the database check does not prove equal meaning for different text.
 
 ## Links learned after capture
 

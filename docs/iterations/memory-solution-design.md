@@ -1,10 +1,10 @@
 # Memory solution design — BL-039 scope 10
 
 Date: 2026-12-11  
-Revision: 13
+Revision: 14
 Backlog: revision 245; approved queue revision 26  
-Requirements: [BL-039 revision 11](memory-requirements.md), user direction recorded 2026-12-12
-Status: revision 13 records the user-approved either-direction and later-link extension; implementation is under review
+Requirements: [BL-039 revision 12](memory-requirements.md), user direction recorded 2026-12-12
+Status: revision 14 adds duplicate-memory checks requested by the user
 
 ## Purpose
 
@@ -84,7 +84,7 @@ sequenceDiagram
 ```
 
 6. Python validates fields, unique fact keys, allowed link types, targets, and excluded data. It creates vectors before the database transaction. It then saves fact nodes, vectors, sources, event marker, relations, and any superseded states in one transaction. The transaction commits all of them or none of them.
-7. The harness returns the final reply only after Memory finishes the capture step. If there are no supported new or changed facts, the model skips the save call.
+7. The harness returns the final reply only after Memory finishes the capture step. If there are no supported facts to save or confirm, the model skips the save call.
 
 If embedding or the database transaction fails, report that no facts or relations were saved. Retry the same event ID after a failure. The event marker prevents duplicate writes after a successful commit.
 
@@ -176,7 +176,7 @@ The skill sends structured values. It does not send `message_text` to Python.
 
 | Function | Parameters | What it does and returns |
 |---|---|---|
-| `save_nodes` | `facts: list[FactInput]`, `relations: list[RelationInput]`, `source: SourceInput`, `event_id: str`. `FactInput` has request-local `fact_key`, `fact`, `what`, `why`, `who`, `when`, `how`, and `confidence`. `RelationInput` has optional `from_fact_key` and `to_fact_key` (exactly one), `relation_with` (the existing node ID), `relation_type`, and `evidence`. `SourceInput` has `harness`, `conversation_id`, optional `source_uri`, and optional `event_time`. | Checks inputs, creates vectors, then saves fact nodes, source links, event marker, relations, and `UPDATES` status changes in one database transaction. Any database write failure rolls back all of them. Returns the fact-key to node-ID map and duplicate status. Does not accept the full message. |
+| `save_nodes` | `facts: list[FactInput]`, `relations: list[RelationInput]`, `source: SourceInput`, `event_id: str`. `FactInput` has request-local `fact_key`, `fact`, `what`, `why`, `who`, `when`, `how`, and `confidence`. `RelationInput` has optional `from_fact_key` and `to_fact_key` (exactly one), `relation_with` (the existing node ID), `relation_type`, and `evidence`. `SourceInput` has `harness`, `conversation_id`, optional `source_uri`, and optional `event_time`. | Checks inputs, creates vectors, then saves fact nodes, source links, event marker, relations, and `UPDATES` status changes in one database transaction. Any database write failure rolls back all of them. Returns the fact-key to node-ID map, created/reused and skipped-self-link counts, or event duplicate status. Does not accept the full message. |
 | `link_nodes` | `relations: list[ExistingRelationInput]`, `harness: str`, `event_id: str`. Each relation has `from_node_id`, `to_node_id`, `relation_type`, and optional `evidence`. | Validates saved endpoints and commits the requested link batch, update target states, and replay marker atomically. Reuses exact existing links and rejects reverse copies of the same type. Returns link IDs, created/reused counts, or duplicate status. Creates no memories or vectors. |
 | `search_context` (BL-049) | `query_text: str`, `top_k: int`, `graph_depth: int | None`, `context_budget: int`. | Before the reply, finds close nodes, follows all six link types in both directions to the chosen depth, and compacts the result. Returns context text and the related node records with IDs, facts, states, sources, and scores. The model uses these returned node IDs when it proposes links after capture; it does not run another search. An unset depth means unlimited traversal. |
 | `configure_embedding` | `base_url: str`, `model: str`. | Checks and saves the endpoint and model. Returns whether vectors need rebuild. |
@@ -249,4 +249,15 @@ Deletion removes fact content, vectors, source links, and relations while retain
 
 `memory.py link_nodes` takes a JSON object with only `relations`, `harness`, and `event_id`. No embedding configuration or model call is needed. `find` returns adjacent links from either direction with both stored endpoints. Export includes `link_markers` so later-link replay records are preserved. This command is for later discovery; it does not split the initial save into two stages.
 
-Changed owners: `memory_store.py` — relation inputs/validators, shared `_create_relation`, capture and later-link transactions, schema, find, and export; `memory.py` — strict link payload/command/parser; skill/harness/setup references — formats and atomicity rules; tests — input, direction, duplicate/replay, rollback, and read/export contracts. No second Cypher owner, graph store, or direct model database path is added.
+Changed owners: `memory_store.py` — relation inputs/validators, shared `_save_relation`, capture and later-link transactions, schema, find, and export; `memory.py` — strict link payload/command/parser; skill/harness/setup references — formats and atomicity rules; tests — input, direction, duplicate/replay, rollback, and read/export contracts. No second Cypher owner, graph store, or direct model database path is added.
+
+
+## Duplicate-memory extension — revision 14
+
+Keep the public save inputs unchanged. `_fact_identity(values)` computes `v1:` plus a SHA-256 value from a JSON list of the six fact fields. Use Unicode NFC and collapsed spaces without changing case or punctuation. Use `fact` for empty `what`. Store the result as `Memory.dedup_key` and add its unique constraint in `ensure_schema`.
+
+Within the existing state lock, `save_nodes` checks the active indexed key and reuses its node. A request-local map also reuses matches inside the same batch. On a miss, load active legacy nodes without keys once for that transaction, order them by creation time and node ID, and use the earliest match. Assign its key in the same transaction. Do not clean up old duplicates. New facts retain the existing create path. Keep original vectors and detail fields on reuse. Add one source per resolved node per event and return all request keys mapped to node IDs. Successful new events return `created`, `reused`, and `skipped_self_links` in addition to `status` and `fact_ids`; event replay keeps its existing result.
+
+Resolve relations after the fact IDs. Skip a resolved self-link, including an update to the same node. `_save_relation` owns exact-edge reuse and reverse-copy rejection for both capture and later links. An `UPDATES` write removes its target's active duplicate key as it sets the superseded state. Deletion already clears all properties other than the ID and deleted state.
+
+The first context result supplies candidates for facts with different wording. The model submits an existing active fact's saved fields only when meaning and details match. One safe explicit `find` supplies candidates if no context result exists. No second search is needed for links. Vector similarity alone never merges nodes. Storage enforces normalized text equality; semantic duplicate detection remains dependent on model and retrieval quality. No new model, database, service, package, or direct database access path is added.
