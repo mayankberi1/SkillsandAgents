@@ -35,7 +35,6 @@ from memory_store import (
     MemoryStore,
     RelationInput,
     SourceInput,
-    check_parent_ids,
     check_text,
     validate_capture,
     validate_existing_relations,
@@ -205,25 +204,6 @@ def cmd_link_nodes(args) -> dict:
         store.close()
 
 
-def cmd_set_parent(args) -> dict:
-    plural = getattr(args, "command", "set_parent") == "set_parents"
-    field_name = "parent_node_ids" if plural else "parent_node_id"
-    payload = _payload(args, {"node_id", field_name})
-    check_text(payload.get("node_id"), required=True)
-    if plural:
-        check_parent_ids(payload.get(field_name))
-    else:
-        check_text(payload.get(field_name), required=True)
-    store = MemoryStore(_driver())
-    try:
-        store.ensure_schema()
-        if plural:
-            return store.set_parents(payload["node_id"], payload[field_name])
-        return store.set_parent(payload["node_id"], payload[field_name])
-    finally:
-        store.close()
-
-
 def cmd_find(args) -> dict:
     check_text(args.query, required=True)
     validate_search_options(
@@ -380,10 +360,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--depth", type=int)
     p.add_argument("--min-score", type=float)
     p.set_defaults(func=cmd_find)
-    for name in ("set_parent", "set_parents"):
-        p = sub.add_parser(name)
-        p.add_argument("--input", help="JSON file; defaults to standard input.")
-        p.set_defaults(func=cmd_set_parent)
     p = sub.add_parser("remove_links")
     p.add_argument("--relation-type", required=True)
     p.add_argument(

@@ -28,9 +28,9 @@ After setup, follow [user-profile.md](references/user-profile.md) before saving 
 1. Call the Memory skill for every user message. Pass the message text and the source reference when the harness provides one. Do not pass full tool results, passwords, tokens, or payment numbers.
 2. Complete the profile-first step above. Wait for a confirmed profile save or reuse before saving other facts. If profile storage is declined or cannot finish, continue the user's task without memory capture.
 3. Read the message text. Select durable facts only. Each node must contain one small, independently stated fact. Split separate claims into separate nodes, including profile and demographic details. Use who, what, when, where, why, and how as writing prompts. Include only known, relevant details within `fact`; do not send them as separate fields. Do not select questions, jokes, temporary details, or unsupported guesses. Omit unknown details from the claim. Do not guess.
-4. Build the parent chain for each micro fact using [hierarchy.md](references/hierarchy.md). Reuse the most specific relevant parent or parents; one fact may belong to several branches. Create any missing source-supported parents needed to connect it to the existing tree. Do not leave a new detail unparented or attach it directly to the profile when a more specific branch applies.
-5. Propose links between a new fact and an existing node returned by the first prompt search. Choose the direction from the meaning of the relationship. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`. Use `from_fact_key` for new-to-existing or `to_fact_key` for existing-to-new. Do not run another search for link targets.
-6. Prepare missing parents, detail facts, and all known links supported by the current message together. Send one `save_nodes` call for each source group, with parents before their details, using `parent_fact_keys` for new parents and `parent_node_ids` for saved parents. Python validates every proposal, creates the vectors, and saves facts, vectors, sources, the replay marker, links, and any superseded states in one database transaction. All writes commit together or none. Do not save facts first and add their already-known links in a second call.
+4. Use [directed links](references/graph-search.md) for supported relations between facts.
+5. Propose supported directed links between two new facts or between a new fact and a saved node from the first search. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`. Use both fact keys for two new facts, or one fact key and `relation_with` for a saved node. Do not run another search for link targets.
+6. Prepare facts and all known links supported by the current message together. Send one `save_nodes` call for each source group. Python validates every proposal, creates the vectors, and saves facts, vectors, sources, the replay marker, links, and any superseded states in one database transaction. All writes commit together or none. Do not save facts first and add their already-known links in a second call.
 7. If the model finds no supported facts to save or confirm, skip the save call. Do not force a save.
 8. Report failures plainly. A confirmed validation or rollback failure saves no facts or links. If a connection fails during commit, the result can be unknown; say that save is not confirmed and retry the same event ID. Do not claim success or no writes when the outcome is unknown.
 
@@ -46,7 +46,6 @@ uv run --script scripts/memory.py remove_links --relation-type TYPE
 uv run --script scripts/memory.py find --query "text" --limit 10
 uv run --script scripts/memory.py search_context --query "text" --limit 10
 uv run --script scripts/memory.py search_context --query "text" --limit 10 --depth 2 --min-score 0.8
-uv run --script scripts/memory.py set_parents --input parents.json
 uv run --script scripts/memory.py correct --input correction.json
 uv run --script scripts/memory.py delete --node-id NODE_ID
 uv run --script scripts/memory.py export --destination FILE
@@ -66,10 +65,7 @@ When setup is missing, pause the memory operation and follow the confirmed setup
     {
       "fact_key": "f1",
       "fact": "The Memory project uses Neo4j Community.",
-      "confidence": 0.98,
-      "parent_node_ids": [
-        "project-id-from-context"
-      ]
+      "confidence": 0.98
     }
   ],
   "relations": [
@@ -90,9 +86,9 @@ When setup is missing, pause the memory operation and follow the confirmed setup
 
 `correct` accepts the same payload with one fact, no supplied relations, and an added `node_id` for the old node. Keep the real source and a stable event ID for each correction.
 
-`fact_key` is unique inside one request. Each capture relation must supply exactly one of `from_fact_key` and `to_fact_key`, naming a fact in the request. `relation_with` is the existing node ID from the first search result in both forms. One pair may appear only once per request; a duplicate or reversed copy rejects the request before embedding. Each fact may supply `parent_node_ids` for saved parents and `parent_fact_keys` for parents in the same request. Both lists may be used together. Parent assignments save with facts and links in the same transaction. `fact` is the complete claim that is stored and embedded. Who/what/when/why/how are guidance, not new record fields. A source must include a harness name and conversation ID. If these are unavailable, report the gap and skip capture; do not invent a source.
+`fact_key` is unique inside one request. Each capture relation supplies either two fact keys from this request or one fact key and `relation_with`, a saved node ID. One pair may appear only once per request; a duplicate or reversed copy rejects the request before embedding. `fact` is the complete claim that is stored and embedded. Who/what/when/why/how are guidance, not new record fields. A source must include a harness name and conversation ID. If these are unavailable, report the gap and skip capture; do not invent a source.
 
-Use `search_context` for context before a reply, then reuse those returned IDs for capture and links. `find` remains the immediate vector read. Follow [hierarchy.md](references/hierarchy.md) for parent fields, search parameters, and traversal rules. The command returns structured records; the model compacts relevant details when needed. Automatic harness execution and a script-enforced context budget remain outside this change.
+Use `search_context` for context before a reply, then reuse those returned IDs for capture and links. `find` remains the immediate vector read. Follow [graph-search.md](references/graph-search.md) for search parameters and traversal rules. The command returns structured records; the model compacts relevant details when needed. Automatic harness execution and a script-enforced context budget remain outside this change.
 
 Do not create an automatic reverse link for the same connection. Link direction states meaning; a second link is not needed for the planned traversal in both directions. In particular, `new UPDATES old` must not produce `old UPDATES new`. A genuine relationship learned in a later message between existing facts may use a supported skill operation; it must not be a second step for links already known during the original capture. `UPDATES` supersedes its actual target, including a newly saved fact if an existing fact replaces it. Choose that direction from the facts, not from the order in which nodes were stored.
 
