@@ -314,6 +314,10 @@ def test_save_links_two_new_facts_in_one_transaction():
     )
     assert result["created"] == 2
     assert any("CREATE (a)-[r:EXTENDS]" in query for query, _ in driver.committed)
+    assert not any(
+        "RETURN n.status AS status" in query and params.get("id") == ""
+        for query, params in driver.committed
+    )
 
 
 @pytest.mark.parametrize("fail_at", range(1, 9))
