@@ -3,9 +3,9 @@
 Date: 2026-12-11  
 Epic: EP-05 scope 10  
 Feature: BL-039 scope 10  
-Requirements: revision 14
+Requirements: revision 15
 Backlog: revision 245, approved under queue revision 26  
-Stage: revision 14 removes RELATED_TO at the user's request
+Stage: revision 15 adds the user-requested profile-first flow
 
 ## Goal
 
@@ -163,3 +163,10 @@ The user requested proper function error messages. Keep library validation excep
 ## Remove loose relation type — 2026-12-12
 
 The user's removal request supersedes RELATED_TO as an LLM choice. Offer only `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, and `CONTRADICTS` for new model proposals. Do not rename a loose association to force another link. Keep storage/read compatibility with older RELATED_TO inputs; do not add a new rejection rule. Provide `remove_links(relation_type, node_ids=None)` to remove existing links of a required known fact-link type atomically, returning a count, without changing facts, sources, node status, other link types, or event markers. An omitted node list selects all nodes. A supplied set selects only links with both endpoints in that set, in either direction. Require at least two distinct valid IDs; reject an empty or invalid set. The command has no default all-types removal. Repeating it is safe. Old export files stay unchanged.
+
+
+## User profile first — 2026-12-12
+
+Before ordinary memory capture, establish one active user profile with known identity/demographic details. Use known or confirmed information and ask once for missing preferred name, location, timezone, language, and optional age range/pronouns. Allow fields to be skipped. Do not infer demographic data. Save a new profile alone as the first Memory node on an empty database, then wait for confirmation before ordinary saves. Reuse existing profiles and use sourced corrections for later changes. Honor profile deletion/refusal and continue the user's task without capture when profile storage is declined.
+
+For an existing database, reuse/create the profile before subsequent captures; do not rewrite history or delete old nodes. Use existing fields/commands with the stable `User profile:` prefix in `fact` and the supported demographic summary in `what` and actual source references. A private supported export can establish absence; vector misses cannot. Distinct stable event IDs keep profile and ordinary saves from suppressing each other. This is a skill/harness flow; no new database constraint, profile schema, or direct database access is introduced.

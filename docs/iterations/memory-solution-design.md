@@ -1,10 +1,10 @@
 # Memory solution design — BL-039 scope 10
 
 Date: 2026-12-11  
-Revision: 16
+Revision: 17
 Backlog: revision 245; approved queue revision 26  
-Requirements: [BL-039 revision 14](memory-requirements.md), user direction recorded 2026-12-12
-Status: revision 16 removes RELATED_TO at the user's request
+Requirements: [BL-039 revision 15](memory-requirements.md), user direction recorded 2026-12-12
+Status: revision 17 adds profile-first skill instructions
 
 ## Purpose
 
@@ -30,6 +30,8 @@ Define the full prompt flow. BL-049 searches and returns context before the answ
 Qwen's Ollama download is 639 MB. OpenAI lists `text-embedding-3-small` at USD 0.02 per million input tokens. Benchmarks do not show which model will work best for this user's facts. [Qwen model](https://ollama.com/library/qwen3-embedding:0.6b), [OpenAI embeddings](https://developers.openai.com/api/docs/guides/embeddings).
 
 ## Parts and flow
+
+Before this ordinary-turn flow saves facts, complete the [profile-first instructions](../../skills/memory/references/user-profile.md). On an empty database, save and confirm the profile before the ordinary fact batch.
 
 ```mermaid
 sequenceDiagram
@@ -275,3 +277,10 @@ The first context result supplies candidates for facts with different wording. T
 ## Retire RELATED_TO — revision 16
 
 The skill and harness offer five meanings for model proposals. Keep `LINK_TYPES` and saved reads compatible with older RELATED_TO records and inputs; do not add a type-specific rejection rule. `MemoryStore.remove_links(relation_type, node_ids=None)` accepts one required known fact-link type, validates it against the existing storage allowlist, and deletes only those Memory-to-Memory edges under the state lock. It returns `status: removed` and `removed: int` in one transaction. An omitted node list selects all nodes; a list of at least two distinct valid IDs restricts both endpoints with parameterized IDs, without restricting direction. Empty/one-node/invalid lists fail rather than expanding to all nodes. `memory.py remove_links --relation-type TYPE [--node-id A --node-id B]` reuses `cmd_store`; no arbitrary query, source-link deletion, node deletion, or embedding is accepted. Missing or unknown type fails rather than deleting every type. The operation is idempotent and keeps sources, node status, and capture/link event markers. Removing UPDATES does not undo its old state change. Export/read remain faithful to stored links. Model instructions forbid substituting another relation for a loose association.
+
+
+## Profile-first instructions — revision 17
+
+The skill and harness run `references/user-profile.md` after setup and before ordinary capture. Use available saved records or a private temporary supported export to establish whether the user's profile exists. Reuse an active profile or ask once for missing details, then submit one profile `FactInput` through `save_nodes` before other facts. Start a new profile's `fact` with `User profile:` and copy the supported summary into `what` so `fact_text` embeds the demographics; the request-local fact key is not a persistent lookup marker. Keep true source references and distinct stable event IDs for profile/ordinary batches. Await save success; preserve duplicate and unknown-commit retry rules.
+
+Skipped details remain unknown. A refusal to store the profile pauses capture while the user's normal task continues. Deletion takes priority; do not recreate forgotten details from context. Use `correct` for later profile revisions, preserving other known details. New stores receive the profile first. Existing stores keep their creation history and establish the profile before new ordinary captures. No Python/schema/installer change, automatic historical migration, forced profile link, or new profile-storage service is needed. Enforcement remains in model/harness instructions.

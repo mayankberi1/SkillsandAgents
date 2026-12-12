@@ -19,14 +19,19 @@ If setup is missing or incomplete, read [setup.md](references/setup.md). Prepare
 
 If a step needs the user, give the exact steps for their OS, actual paths and commands, and the expected result. Keep passwords and API keys in hidden terminal prompts. After the user finishes, check the result and continue the approved setup. When Memory is ready, resume the original memory request. If the user declines setup, stop memory operations and report that memory was not used or updated; continue the rest of their request where possible. Do not repeat that offer in the same chat unless the user asks for setup.
 
+## Create the user profile first
+
+After setup, follow [user-profile.md](references/user-profile.md) before saving ordinary memories. Use known identity and demographic details, ask for missing details, and save the profile node first. Reuse an existing profile. On an existing database, keep the earlier memories and establish the profile before further saves. This order depends on the model following these instructions; the Python commands do not enforce it.
+
 ## Capture facts
 
 1. Call the Memory skill for every user message. Pass the message text and the source reference when the harness provides one. Do not pass full tool results, passwords, tokens, or payment numbers.
-2. Read the message text. Select durable facts only. Do not select questions, jokes, temporary details, or unsupported guesses. Leave unsupported detail fields empty. Do not guess.
-3. Propose links between a new fact and an existing node returned by the first prompt search. Choose the direction from the meaning of the relationship. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`. Use `from_fact_key` for new-to-existing or `to_fact_key` for existing-to-new. Do not run another search for link targets.
-4. Prepare facts and all links supported by the current message together. Send one `save_nodes` call with the facts, relations, source, and event ID. Python validates every proposal, creates the vectors, and saves facts, vectors, sources, the replay marker, links, and any superseded states in one database transaction. All writes commit together or none. Do not save facts first and add their already-known links in a second call.
-5. If the model finds no supported facts to save or confirm, skip the save call. Do not force a save.
-6. Report failures plainly. A confirmed validation or rollback failure saves no facts or links. If a connection fails during commit, the result can be unknown; say that save is not confirmed and retry the same event ID. Do not claim success or no writes when the outcome is unknown.
+2. Complete the profile-first step above. Wait for a confirmed profile save or reuse before saving other facts. If profile storage is declined or cannot finish, continue the user's task without memory capture.
+3. Read the message text. Select durable facts only. Do not select questions, jokes, temporary details, or unsupported guesses. Leave unsupported detail fields empty. Do not guess.
+4. Propose links between a new fact and an existing node returned by the first prompt search. Choose the direction from the meaning of the relationship. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`. Use `from_fact_key` for new-to-existing or `to_fact_key` for existing-to-new. Do not run another search for link targets.
+5. Prepare facts and all links supported by the current message together. Send one `save_nodes` call with the facts, relations, source, and event ID. Python validates every proposal, creates the vectors, and saves facts, vectors, sources, the replay marker, links, and any superseded states in one database transaction. All writes commit together or none. Do not save facts first and add their already-known links in a second call.
+6. If the model finds no supported facts to save or confirm, skip the save call. Do not force a save.
+7. Report failures plainly. A confirmed validation or rollback failure saves no facts or links. If a connection fails during commit, the result can be unknown; say that save is not confirmed and retry the same event ID. Do not claim success or no writes when the outcome is unknown.
 
 ## Commands
 
