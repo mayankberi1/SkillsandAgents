@@ -3,9 +3,9 @@
 Date: 2026-12-11  
 Epic: EP-05 scope 10  
 Feature: BL-039 scope 10  
-Requirements: revision 13
+Requirements: revision 14
 Backlog: revision 245, approved under queue revision 26  
-Stage: revision 13 adds the user-requested error messages
+Stage: revision 14 removes RELATED_TO at the user's request
 
 ## Goal
 
@@ -24,9 +24,9 @@ Save selected, sourced facts from connected Deep Agents and OpenCode chats as no
 - Keep full messages and tool results only while the current operation runs. Save facts and source references, not full event content.
 - Keep facts until the user deletes them. Do not delete the source from its original app.
 - Store the fact as a node with `what`, `why`, `who`, `when`, and `how` fields, plus source, time, confidence, state, and vector details.
-- Store `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO` links in either direction between a new node and a retrieved existing node.
+- Store `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS` links in either direction between a new node and a retrieved existing node.
 - When the model saves an `updates` link, mark its target as superseded automatically, regardless of when that node was stored. Keep the old node and its source for history.
-- Keep both nodes active for `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO`. Search may follow every link in either direction.
+- Keep both nodes active for `SUPPORTS`, `CONTRADICTS`. Search may follow every link in either direction.
 - Keep readable export and database backup paths.
 - Let the user request Neo4j installation and setup. Show the full plan and wait for the user's confirmation before system changes.
 - Use the native operating-system keyring on Windows, macOS, and Linux. If the keyring is not available, stop and report the problem. Do not use a plain-text secret file.
@@ -38,7 +38,7 @@ Save selected, sourced facts from connected Deep Agents and OpenCode chats as no
 - Report which event types each app provides and which types the integration cannot capture.
 - Accept `message_text` as the capture input. Use it only for the current operation, then discard it.
 - Let the model propose durable facts and links from `message_text`, and relate each new fact to suitable existing nodes when evidence supports a link.
-- Allow only the six link types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO`. Store each from a new node to an earlier node. Only `UPDATES` changes node status.
+- Offer the model only these five link types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`. Store each from a new node to an earlier node. Only `UPDATES` changes node status.
 - Validate all model proposals before storage. Reject proposals with invalid source IDs, unsupported link types, missing required fields, or unsafe content.
 - Save vectors and facts in the same database. Record the embedding model name and vector size.
 - Prevent duplicate facts when an app replays an event. Prevent replay of a deleted event from restoring a fact.
@@ -60,7 +60,7 @@ Save selected, sourced facts from connected Deep Agents and OpenCode chats as no
 
 - Add `SUPPORTS`: a new fact supports an earlier fact. Keep both active.
 - Add `CONTRADICTS`: a new fact conflicts with an earlier fact. Keep both active and retain both sources.
-- Add `RELATED_TO`: connect facts that have a useful relation without a derivation, extension, update, support, or conflict.
+- `RELATED_TO` was removed at the user's request on 2026-12-12.
 - Keep the direction chosen by the fact relationship, either new-to-existing or existing-to-new. Do not add a mirror edge for traversal.
 - Keep broad conflict analysis in BL-050. These links record model-supported relations; they do not resolve conflicts.
 
@@ -88,7 +88,7 @@ Save selected, sourced facts from connected Deep Agents and OpenCode chats as no
 | MEM-07 | Each harness calls the independent Memory skill for every user message. It passes the message text and available source reference. It also passes delegated messages when its instructions expose them. Report when a harness does not pass a message or source. | Read the harness instructions and confirm they require a Memory call for every user message. Check that the skill accepts the message text and source reference. Record that delegated messages remain unavailable unless the harness passes them. |
 | MEM-08 | Accept `message_text` from the harness. Have the running model propose useful facts and supported links to existing nodes returned by the first prompt search. Pass both proposals to one `save_nodes` call. Save only proposals that pass Memory validation. Do not save a question, joke, temporary detail, or unsupported guess as a durable fact. | Call the skill with a direct fact, a question, a temporary detail, and an unsupported claim. Confirm that the model returns structured fact and relation proposals, links use returned existing nodes, and only valid durable facts save. |
 | MEM-09 | Store each fact as a node. Include `what`, `why`, `who`, `when`, and `how` when the source provides them. Store source references, learned time, confidence, current state, and vector model details. | Read saved records and confirm fields match the source. Confirm that missing source fields remain empty instead of guessed. |
-| MEM-10 | Store directed `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO` links between new nodes and retrieved existing nodes in either direction, without automatic reverse copies. Keep all six links searchable in both directions. Only `UPDATES` marks the link target superseded; other links keep both nodes active. | Save a new fact for each link type. Check the link direction and type. Confirm `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO` keep both nodes active. For `UPDATES`, confirm the chosen target is superseded and the source state is unchanged by that link. |
+| MEM-10 | Store directed `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS` links between new nodes and retrieved existing nodes in either direction, without automatic reverse copies. Keep all five links searchable in both directions. Only `UPDATES` marks the link target superseded; other links keep both nodes active. | Save a new fact for each link type. Check the link direction and type. Confirm `SUPPORTS`, `CONTRADICTS` keep both nodes active. For `UPDATES`, confirm the chosen target is superseded and the source state is unchanged by that link. |
 | MEM-11 | Keep the source reference and time with every saved fact. Do not save full messages, full tool results, passwords, tokens, or payment numbers. | Inspect the database after sample events that contain each excluded data type. Confirm the fact and source reference remain, while the excluded content does not. |
 | MEM-12 | Keep one result when an app sends the same event more than once. Do not restore a deleted fact when an old event is replayed. | Process one event twice, delete its fact, then replay the event. Confirm one result before deletion and no active result after deletion. |
 | MEM-13 | Let the user find, correct, and delete saved facts from either supported app. A correction creates a new sourced node and keeps the earlier node as superseded. A deletion hides the fact from active use and does not delete the original source. | Save in Deep Agents. Find and correct the fact in OpenCode. Verify it in Deep Agents. Delete it in one app and confirm neither app returns it as active. Check that the original source remains. |
@@ -142,7 +142,7 @@ BL-049 will define the starting-node count, search depth input, context budget, 
 
 ## Approved extension — 2026-12-12
 
-The user approved either-direction links within the same atomic `save_nodes` call, with no duplicate reverse copies. Exactly one of `from_fact_key` or `to_fact_key` names the new fact; `relation_with` names the existing node. `UPDATES` supersedes the actual target of the chosen direction. This replaces insertion-order wording about which node is superseded. All six link types and event replay protection remain required.
+The user approved either-direction links within the same atomic `save_nodes` call, with no duplicate reverse copies. Exactly one of `from_fact_key` or `to_fact_key` names the new fact; `relation_with` names the existing node. `UPDATES` supersedes the actual target of the chosen direction. This replaces insertion-order wording about which node is superseded. The five model choices and event replay protection remain required.
 
 The user also requested `link_nodes` for later links between saved nodes. It accepts source and target node IDs, type/evidence, harness, and event ID; stores the batch and its replay marker atomically; creates no fact or vector; reuses an identical existing edge; and rejects a reverse copy of the same type. Initial known links must still save with their new facts. Both commands reject self/duplicate or ambiguous pairs as applicable before writes. Find/export must preserve direction and link replay markers. This adds no permission for direct model/database access.
 
@@ -159,3 +159,7 @@ Use the existing transaction lock and a unique active duplicate key. Handle olde
 ## Error reporting — 2026-12-12
 
 The user requested proper function error messages. Keep library validation exceptions and successful command results compatible. Both command entry points return a nonzero exit status and a JSON failure with a stable error code, failed operation, safe explanation, and next step. Preserve the existing `error` string. Distinguish input/JSON/options, file/access, database access/connection/query/constraint/retry exhaustion, and embedding HTTP/access/model/limits/connection/timeout errors. Unknown failures must still report no confirmed success. Setup failures preserve completed actions and identify the failed apply step; they do not authorize recovery. Never expose raw input, secrets, paths, driver statements, server response bodies, or program output in error results. Retry uncertain fact/link writes with the same event ID. Test error output and nonzero exit behavior without causing failures in the user's database.
+
+## Remove loose relation type — 2026-12-12
+
+The user's removal request supersedes RELATED_TO as an LLM choice. Offer only `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, and `CONTRADICTS` for new model proposals. Do not rename a loose association to force another link. Keep storage/read compatibility with older RELATED_TO inputs; do not add a new rejection rule. Provide `remove_links(relation_type, node_ids=None)` to remove existing links of a required known fact-link type atomically, returning a count, without changing facts, sources, node status, other link types, or event markers. An omitted node list selects all nodes. A supplied set selects only links with both endpoints in that set, in either direction. Require at least two distinct valid IDs; reject an empty or invalid set. The command has no default all-types removal. Repeating it is safe. Old export files stay unchanged.

@@ -73,7 +73,7 @@ Settings and data use the standard user paths for the host. Config files and exp
 uv run --script scripts/memory.py export --destination FILE
 ```
 
-Exports contain non-deleted facts and their vectors, six relation types, sources, capture/link event markers, embedding profiles, and active state. Deleted fact content and its relations are removed; minimal node and event markers prevent replay. Export is a readable record, not a database restore command.
+Exports contain non-deleted facts and their vectors, stored fact relations, sources, capture/link event markers, embedding profiles, and active state. Deleted fact content and its relations are removed; minimal node and event markers prevent replay. Export is a readable record, not a database restore command.
 
 Back up the Neo4j data directory only while the database is stopped. Restore an approved backup to the same installation, check native keyring access, and run `status`. Do not copy live database files or claim a restore passed without checking it.
 
@@ -85,3 +85,6 @@ Local tests use generated values and fake database/service calls. They do not ve
 ## Setup errors
 
 Setup returns `operation`, `code`, `error`, and `next_step` with a nonzero exit status when it fails. A failure during apply also returns `failed_step` and `completed`. Use these fields to state which step failed and which steps ran. A blocked plan retains its specific safe reason, such as `plan_changed` or `setup_blocked`. Never infer that apply made no changes from a failed result. Keep retained files and obtain approval for the exact recovery actions. The setup worker passes only known error codes to the parent, so native-keyring and database failures keep a useful reason. Raw program output and credential values stay hidden.
+
+
+`remove_links --relation-type TYPE` removes fact links of the selected known type from the configured database. The type is required; no default removes all types. Omit `--node-id` to select all nodes, or repeat it for at least two distinct nodes to restrict both link endpoints to that set. Use `RELATED_TO` to clean up old loose links. Memories, sources, node status, other types, and successful event markers remain unchanged. Existing exports stay unchanged, and the retained event markers prevent replay from restoring removed links.

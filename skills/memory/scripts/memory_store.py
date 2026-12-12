@@ -606,6 +606,38 @@ class MemoryStore:
                 for row in rows
             ]
 
+    def remove_links(
+        self, relation_type: str, node_ids: list[str] | None = None
+    ) -> dict:
+        check_text(relation_type, required=True, limit=30)
+        if relation_type not in LINK_TYPES:
+            raise StoreError(
+                "invalid_relation: select a known fact-link type to remove."
+            )
+
+        if node_ids is not None:
+            if not isinstance(node_ids, list) or len(node_ids) < 2:
+                raise StoreError(
+                    "invalid_input: supply at least two distinct node IDs or omit the node list."
+                )
+            for node_id in node_ids:
+                check_text(node_id, required=True)
+            if len(set(node_ids)) != len(node_ids):
+                raise StoreError("invalid_input: node IDs must be distinct.")
+
+        def remove(tx):
+            _lock(tx)
+            row = tx.run(
+                f"MATCH (a:Memory)-[r:{relation_type}]->(b:Memory) "
+                "WHERE $node_ids IS NULL OR (a.node_id IN $node_ids AND b.node_id IN $node_ids) "
+                "DELETE r RETURN count(*) AS removed",
+                node_ids=node_ids,
+            ).single()
+            return {"status": "removed", "removed": row["removed"]}
+
+        with self._session() as session:
+            return session.execute_write(remove)
+
     def delete(self, node_id: str) -> None:
         check_text(node_id, required=True)
 

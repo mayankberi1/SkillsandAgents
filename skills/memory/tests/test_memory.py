@@ -144,7 +144,7 @@ def test_bad_sources(field, value):
 
 
 @pytest.mark.parametrize("link_type", sorted(graph.LINK_TYPES))
-def test_six_link_types(link_type):
+def test_allowed_stored_link_types(link_type):
     graph.validate_capture(
         [FACT], [graph.RelationInput("f1", "older", link_type)], SOURCE, "e"
     )
@@ -192,6 +192,8 @@ class Session:
                 pending.append((query, params))
                 if driver.fail_at == len(pending):
                     raise RuntimeError("injected failure")
+                if "AS removed" in query:
+                    return Result([{"removed": driver.removed_count}])
                 if "AS state" in query:
                     return Result([{"state": {"revision": driver.revision + 1}}])
                 if "e.fact_ids" in query:
@@ -274,6 +276,7 @@ class Driver:
         existing_links=None,
         dedup_nodes=None,
         legacy_nodes=None,
+        removed_count=0,
     ):
         self.fail_at = fail_at
         self.target = target
@@ -284,6 +287,7 @@ class Driver:
         self.existing_links = existing_links or []
         self.dedup_nodes = dedup_nodes or {}
         self.legacy_nodes = legacy_nodes or []
+        self.removed_count = removed_count
         self.committed = []
         self.outside = []
 
@@ -1223,7 +1227,7 @@ def test_link_nodes_command_needs_no_embedding_service(monkeypatch):
         "harness": "test",
         "event_id": "event",
         "relations": [
-            {"from_node_id": "a", "to_node_id": "b", "relation_type": "RELATED_TO"}
+            {"from_node_id": "a", "to_node_id": "b", "relation_type": "SUPPORTS"}
         ],
     }
     store = graph.MemoryStore(Driver())
@@ -1756,3 +1760,108 @@ def test_setup_worker_bad_input_is_safe(argv, text, code, monkeypatch, capsys):
     result = json.loads(capsys.readouterr().err)
     assert result["code"] == code
     assert "PRIVATE" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("relation_type", sorted(graph.LINK_TYPES))
+@pytest.mark.parametrize("count", [0, 5])
+def test_remove_links_only_removes_selected_edges(relation_type, count):
+    driver = Driver(removed_count=count)
+    assert graph.MemoryStore(driver).remove_links(relation_type) == {
+        "status": "removed",
+        "removed": count,
+    }
+    assert len(driver.committed) == 2
+    query, params = driver.committed[-1]
+    assert f"[r:{relation_type}]" in query and "DELETE r" in query
+    assert "DELETE n" not in query and "SET n" not in query
+    assert params == {"node_ids": None} and not driver.outside
+
+
+@pytest.mark.parametrize(
+    "relation_type",
+    ["", "UNKNOWN", "SUPPORTED_BY", "RELATED_TO] DELETE n //", None, []],
+)
+def test_remove_links_invalid_type_never_opens_transaction(relation_type):
+    driver = Driver()
+    with pytest.raises(common.MemoryError):
+        graph.MemoryStore(driver).remove_links(relation_type)
+    assert driver.committed == []
+
+
+@pytest.mark.parametrize("fail_at", [1, 2])
+def test_remove_links_failure_rolls_back(fail_at):
+    driver = Driver(fail_at=fail_at)
+    with pytest.raises(RuntimeError):
+        graph.MemoryStore(driver).remove_links("RELATED_TO")
+    assert driver.committed == []
+
+
+def test_remove_links_cli_reuses_store_without_embeddings(monkeypatch, capsys):
+    store = Mock()
+    store.remove_links.return_value = {"status": "removed", "removed": 5}
+    monkeypatch.setattr(memory, "_driver", Mock())
+    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
+    embed = Mock(side_effect=AssertionError("must not embed"))
+    monkeypatch.setattr(memory, "_embed", embed)
+    assert memory.main(["remove_links", "--relation-type", "RELATED_TO"]) == 0
+    assert json.loads(capsys.readouterr().out)["removed"] == 5
+    store.remove_links.assert_called_once_with("RELATED_TO", None)
+    store.close.assert_called_once()
+    embed.assert_not_called()
+
+
+def test_remove_links_requires_type(capsys):
+    assert memory.main(["remove_links"]) == 1
+    assert json.loads(capsys.readouterr().err)["code"] == "invalid_arguments"
+
+
+def test_legacy_related_to_inputs_remain_compatible():
+    graph.validate_capture(
+        [FACT], [graph.RelationInput("f1", "older", "RELATED_TO")], SOURCE, "e"
+    )
+    graph.validate_existing_relations(
+        [graph.ExistingRelationInput("a", "b", "RELATED_TO")], "test", "e"
+    )
+
+
+@pytest.mark.parametrize("node_ids", [["a", "b"], ["a", "b", "c"]])
+def test_remove_links_limits_both_endpoints_to_selected_nodes(node_ids):
+    driver = Driver(removed_count=2)
+    assert graph.MemoryStore(driver).remove_links("SUPPORTS", node_ids)["removed"] == 2
+    query, params = driver.committed[-1]
+    assert "a.node_id IN $node_ids AND b.node_id IN $node_ids" in query
+    assert params == {"node_ids": node_ids}
+    assert "SET" not in query and "DELETE r" in query
+
+
+@pytest.mark.parametrize(
+    "node_ids", [[], ["a"], ["a", "a"], "a,b", ["a", ""], ["a", None], ["a", []]]
+)
+def test_remove_links_bad_node_selection_never_broadens_to_all(node_ids):
+    driver = Driver()
+    with pytest.raises(common.MemoryError):
+        graph.MemoryStore(driver).remove_links("RELATED_TO", node_ids)
+    assert driver.committed == []
+
+
+def test_remove_links_cli_forwards_selected_nodes(monkeypatch, capsys):
+    store = Mock()
+    store.remove_links.return_value = {"status": "removed", "removed": 1}
+    monkeypatch.setattr(memory, "_driver", Mock())
+    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
+    assert (
+        memory.main(
+            [
+                "remove_links",
+                "--relation-type",
+                "EXTENDS",
+                "--node-id",
+                "a",
+                "--node-id",
+                "b",
+            ]
+        )
+        == 0
+    )
+    store.remove_links.assert_called_once_with("EXTENDS", ["a", "b"])
+    assert json.loads(capsys.readouterr().out)["removed"] == 1

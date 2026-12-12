@@ -1,10 +1,10 @@
 # Memory solution design — BL-039 scope 10
 
 Date: 2026-12-11  
-Revision: 15
+Revision: 16
 Backlog: revision 245; approved queue revision 26  
-Requirements: [BL-039 revision 13](memory-requirements.md), user direction recorded 2026-12-12
-Status: revision 15 adds safe error messages requested by the user
+Requirements: [BL-039 revision 14](memory-requirements.md), user direction recorded 2026-12-12
+Status: revision 16 removes RELATED_TO at the user's request
 
 ## Purpose
 
@@ -23,7 +23,7 @@ Define the full prompt flow. BL-049 searches and returns context before the answ
 | Turn order | Search and return related memory first. The model uses that context to prepare its reply. Then it saves supported new or changed facts and links before it returns the final reply. |
 | Fact selection | The harness model follows the skill and creates fact proposals. Python checks and stores them; it does not call a chat model. |
 | Save order | The model proposes facts and links together. One `save_nodes` call saves both in one Neo4j transaction. |
-| Link types | Use `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, and `RELATED_TO`. |
+| Model link choices | Use `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`. |
 | Update link | Save `UPDATES` and mark the earlier fact superseded in one transaction. Other link types do not change node status. |
 | Model change | Build and check a new vector set. Keep the current set active until the new one is ready. |
 
@@ -55,7 +55,7 @@ sequenceDiagram
 ```
 
 1. The harness passes the new prompt and available source reference to `search_context` before the reply model answers.
-2. Python embeds the prompt, searches the closest active nodes, follows all six link types in both directions to the selected depth, and compacts the result to the context budget. It returns the context and the related node records, including node IDs and source references. BL-049 owns these search settings.
+2. Python embeds the prompt, searches the closest active nodes, follows all five link types in both directions to the selected depth, and compacts the result to the context budget. It returns the context and the related node records, including node IDs and source references. BL-049 owns these search settings.
 3. The harness gives the original prompt and returned context to the model. The model uses both to prepare its reply. If search fails, it continues without memory and does not claim that it used memory.
 4. Before the final reply, the same model selects durable facts supported by the user's prompt and proposes links to suitable earlier nodes from the first search result. It passes both proposals and the source reference to one `save_nodes` call. It does not pass raw prompt text to Python for fact extraction.
 5. `save_nodes` accepts `facts`, `relations`, `source`, and `event_id`. Each fact has a unique request-local `fact_key` and has `what`, `why`, `who`, `when`, and `how`; include only details supported by the prompt and leave missing details empty. Each relation has exactly one of `from_fact_key` (new source) or `to_fact_key` (new target), `relation_with` (the existing node ID from the first search result), `relation_type`, and `evidence`. Example:
@@ -149,14 +149,14 @@ Commands: `config set-embedding`, `config set-embedding-key`, `status`, and `ree
 |---|---|
 | `Memory` node | `node_id` (text); `fact` (text); `created_on` (UTC time); `status` (`active`, `superseded`, `deleted`); active `vector` (list of floats); `confidence` (0–1); and `what`, `why`, `who`, `when`, and `how` (text). |
 | `SourceRef` node | `source_ref`, harness, conversation ID, optional source link, event time, and availability. A `SUPPORTED_BY` link connects it to each fact node from that source. |
-| Fact relation | A graph link from one `Memory` node to another. Its target is `relation_with`; its type is one of the six listed above. Store a link ID, creation time, and short evidence. One node can have several links. |
+| Fact relation | A graph link from one `Memory` node to another. Its target is `relation_with`; its type is one of the five listed above. Store a link ID, creation time, and short evidence. One node can have several links. |
 | `CaptureEvent` marker | Harness, event ID, status, and creation time. Unique on `(harness, event_id)`. This is an internal replay marker, not a memory. Keep a minimal marker after deletion. |
 | `LinkEvent` marker | Harness, event ID, link IDs, status, and creation time. Unique on `(harness, event_id)` separately from capture. Retained after deletion and included in export for replay protection. |
 | `EmbeddingGeneration` record | Model, endpoint, vector size, template version, vector and index names, state, and creation time. Never store API keys. This record supports safe model changes. |
 
 The model returns a concise `fact` and the five detail fields. It leaves unsupported details empty. `confidence` is the model's estimate that the fact follows from the message. Python creates `node_id`, `created_on`, `source_ref`, and the vector. `when` describes the fact; `event_time` describes the source message.
 
-Links can point from new to existing, or existing to new. Request-local fact keys distinguish new facts from saved node IDs. `SUPPORTS` means the new fact supports the earlier fact. `CONTRADICTS` means they conflict; keep both active. `RELATED_TO` means they have a useful connection without support, conflict, derivation, extension, or update. Only `UPDATES` supersedes the actual link target, regardless of when its node was stored. Search can traverse every link in either direction.
+Links can point from new to existing, or existing to new. Request-local fact keys distinguish new facts from saved node IDs. `SUPPORTS` means the new fact supports the earlier fact. `CONTRADICTS` means they conflict; keep both active. Only `UPDATES` supersedes the actual link target, regardless of when its node was stored. Search can traverse every link in either direction.
 
 In normal results, show the user's fields: node ID, fact, created time, status, relation targets and types, vector, and source reference. Store each generation's vector with its own index. Do not compare vectors from different generations. Neo4j documents vector indexes in Community Edition. [Neo4j vector indexes](https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/vector-indexes/).
 
@@ -178,7 +178,7 @@ The skill sends structured values. It does not send `message_text` to Python.
 |---|---|---|
 | `save_nodes` | `facts: list[FactInput]`, `relations: list[RelationInput]`, `source: SourceInput`, `event_id: str`. `FactInput` has request-local `fact_key`, `fact`, `what`, `why`, `who`, `when`, `how`, and `confidence`. `RelationInput` has optional `from_fact_key` and `to_fact_key` (exactly one), `relation_with` (the existing node ID), `relation_type`, and `evidence`. `SourceInput` has `harness`, `conversation_id`, optional `source_uri`, and optional `event_time`. | Checks inputs, creates vectors, then saves fact nodes, source links, event marker, relations, and `UPDATES` status changes in one database transaction. Any database write failure rolls back all of them. Returns the fact-key to node-ID map, created/reused and skipped-self-link counts, or event duplicate status. Does not accept the full message. |
 | `link_nodes` | `relations: list[ExistingRelationInput]`, `harness: str`, `event_id: str`. Each relation has `from_node_id`, `to_node_id`, `relation_type`, and optional `evidence`. | Validates saved endpoints and commits the requested link batch, update target states, and replay marker atomically. Reuses exact existing links and rejects reverse copies of the same type. Returns link IDs, created/reused counts, or duplicate status. Creates no memories or vectors. |
-| `search_context` (BL-049) | `query_text: str`, `top_k: int`, `graph_depth: int | None`, `context_budget: int`. | Before the reply, finds close nodes, follows all six link types in both directions to the chosen depth, and compacts the result. Returns context text and the related node records with IDs, facts, states, sources, and scores. The model uses these returned node IDs when it proposes links after capture; it does not run another search. An unset depth means unlimited traversal. |
+| `search_context` (BL-049) | `query_text: str`, `top_k: int`, `graph_depth: int | None`, `context_budget: int`. | Before the reply, finds close nodes, follows all five link types in both directions to the chosen depth, and compacts the result. Returns context text and the related node records with IDs, facts, states, sources, and scores. The model uses these returned node IDs when it proposes links after capture; it does not run another search. An unset depth means unlimited traversal. |
 | `configure_embedding` | `base_url: str`, `model: str`. | Checks and saves the endpoint and model. Returns whether vectors need rebuild. |
 | `set_embedding_key` | No parameters; prompts for a hidden key. | Saves the key in the OS keyring and returns success or a safe error. |
 | `reembed` | `base_url: str`, `model: str`. | Creates and checks vectors for the new model. Switches the active vector only when all checks pass. Returns progress. |
@@ -270,3 +270,8 @@ The first context result supplies candidates for facts with different wording. T
 `CommandParser.error` converts invalid commands/options to a safe input exception; help remains normal. `memory.main` parses inside its error handler and writes errors to standard error with exit 1. `_records` checks list/object input shapes and converts missing or unknown dataclass fields to an input error before embedding/database work. `embedding_client.embed` raises safe errors for HTTP status categories, timeout, connection, or malformed response, without reading error bodies or following redirects. Existing response/vector checks remain intact.
 
 `setup_runtime.main` also uses the shared formatter. Its parent `_runtime` accepts only an allowlisted code from the last JSON error line, replaces the message with fixed text, and otherwise retains a safe program error. `neo4j_setup.main` uses the same formatter while retaining its standard-output JSON and blocked state. `apply_setup` records a fixed failed step alongside completed steps and preserves its stop-on-failure attempt. No automatic recovery, install, credential replacement, or direct model/database path is added. No new runtime package is required; tests use the already pinned Neo4j driver to check actual error types without a database connection.
+
+
+## Retire RELATED_TO — revision 16
+
+The skill and harness offer five meanings for model proposals. Keep `LINK_TYPES` and saved reads compatible with older RELATED_TO records and inputs; do not add a type-specific rejection rule. `MemoryStore.remove_links(relation_type, node_ids=None)` accepts one required known fact-link type, validates it against the existing storage allowlist, and deletes only those Memory-to-Memory edges under the state lock. It returns `status: removed` and `removed: int` in one transaction. An omitted node list selects all nodes; a list of at least two distinct valid IDs restricts both endpoints with parameterized IDs, without restricting direction. Empty/one-node/invalid lists fail rather than expanding to all nodes. `memory.py remove_links --relation-type TYPE [--node-id A --node-id B]` reuses `cmd_store`; no arbitrary query, source-link deletion, node deletion, or embedding is accepted. Missing or unknown type fails rather than deleting every type. The operation is idempotent and keeps sources, node status, and capture/link event markers. Removing UPDATES does not undo its old state change. Export/read remain faithful to stored links. Model instructions forbid substituting another relation for a loose association.

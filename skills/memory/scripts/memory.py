@@ -221,6 +221,8 @@ def cmd_find(args) -> dict:
 def cmd_store(args) -> dict:
     store = MemoryStore(_driver())
     try:
+        if args.command == "remove_links":
+            return store.remove_links(args.relation_type, args.node_ids)
         if args.command == "delete":
             store.delete(args.node_id)
             return {"status": "deleted"}
@@ -329,6 +331,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--query", required=True)
     p.add_argument("--limit", type=int, default=10)
     p.set_defaults(func=cmd_find)
+    p = sub.add_parser("remove_links")
+    p.add_argument("--relation-type", required=True)
+    p.add_argument(
+        "--node-id",
+        action="append",
+        dest="node_ids",
+        help="Repeat for each node; omit to select all nodes.",
+    )
+    p.set_defaults(func=cmd_store)
     p = sub.add_parser("delete")
     p.add_argument("--node-id", required=True)
     p.set_defaults(func=cmd_store)

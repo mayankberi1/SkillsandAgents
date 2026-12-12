@@ -23,7 +23,7 @@ If a step needs the user, give the exact steps for their OS, actual paths and co
 
 1. Call the Memory skill for every user message. Pass the message text and the source reference when the harness provides one. Do not pass full tool results, passwords, tokens, or payment numbers.
 2. Read the message text. Select durable facts only. Do not select questions, jokes, temporary details, or unsupported guesses. Leave unsupported detail fields empty. Do not guess.
-3. Propose links between a new fact and an existing node returned by the first prompt search. Choose the direction from the meaning of the relationship. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, `RELATED_TO`. Use `from_fact_key` for new-to-existing or `to_fact_key` for existing-to-new. Do not run another search for link targets.
+3. Propose links between a new fact and an existing node returned by the first prompt search. Choose the direction from the meaning of the relationship. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`. Use `from_fact_key` for new-to-existing or `to_fact_key` for existing-to-new. Do not run another search for link targets.
 4. Prepare facts and all links supported by the current message together. Send one `save_nodes` call with the facts, relations, source, and event ID. Python validates every proposal, creates the vectors, and saves facts, vectors, sources, the replay marker, links, and any superseded states in one database transaction. All writes commit together or none. Do not save facts first and add their already-known links in a second call.
 5. If the model finds no supported facts to save or confirm, skip the save call. Do not force a save.
 6. Report failures plainly. A confirmed validation or rollback failure saves no facts or links. If a connection fails during commit, the result can be unknown; say that save is not confirmed and retry the same event ID. Do not claim success or no writes when the outcome is unknown.
@@ -36,6 +36,7 @@ Run the scripts with `uv` on every operating system. The command interface is th
 uv run --script scripts/memory.py status
 uv run --script scripts/memory.py save_nodes --input payload.json
 uv run --script scripts/memory.py link_nodes --input links.json
+uv run --script scripts/memory.py remove_links --relation-type TYPE
 uv run --script scripts/memory.py find --query "text" --limit 10
 uv run --script scripts/memory.py correct --input correction.json
 uv run --script scripts/memory.py delete --node-id NODE_ID
@@ -134,3 +135,8 @@ Embedding errors distinguish access denial (HTTP 401/403), missing endpoint or m
 - Keep API keys and the database password in the OS keyring. Never in config files, command arguments, chat, or logs.
 - HTTP embedding endpoints are allowed only for loopback or private addresses. Public endpoints need HTTPS.
 - Do not delete the source from its original app. Deletion removes saved fact content and links and keeps minimal node/event markers. It does not change the original source.
+
+
+`RELATED_TO` is no longer a choice for new model proposals. Do not replace a loose association with another type. Create a link only when the facts support one of the five allowed meanings. Storage keeps old inputs and saved links compatible; it does not add a new rejection rule for this type.
+
+Use `uv run --script scripts/memory.py remove_links --relation-type TYPE` to remove existing fact links of one selected type, including old `RELATED_TO` links. The type is required. Without node IDs, this removes that type across all nodes. Add `--node-id A --node-id B` to remove that type only between the selected nodes, in either direction. Both endpoints must belong to the supplied set. Supply at least two distinct node IDs; an empty or invalid set does not select all nodes. It keeps memories, sources, node status, event markers, and other link types. Removing an `UPDATES` link does not reactivate its target. The function returns a removed count and needs no embedding service. Repeating it returns zero when no matching links remain.
