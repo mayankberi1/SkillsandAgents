@@ -3,9 +3,9 @@
 Date: 2026-12-11  
 Epic: EP-05 scope 10  
 Feature: BL-039 scope 10  
-Requirements: revision 11
+Requirements: revision 12
 Backlog: revision 245, approved under queue revision 26  
-Stage: revision 11 records the user-approved direction and later-link extension; implementation is under review
+Stage: revision 12 adds the user-requested duplicate-memory checks
 
 ## Goal
 
@@ -145,3 +145,12 @@ BL-049 will define the starting-node count, search depth input, context budget, 
 The user approved either-direction links within the same atomic `save_nodes` call, with no duplicate reverse copies. Exactly one of `from_fact_key` or `to_fact_key` names the new fact; `relation_with` names the existing node. `UPDATES` supersedes the actual target of the chosen direction. This replaces insertion-order wording about which node is superseded. All six link types and event replay protection remain required.
 
 The user also requested `link_nodes` for later links between saved nodes. It accepts source and target node IDs, type/evidence, harness, and event ID; stores the batch and its replay marker atomically; creates no fact or vector; reuses an identical existing edge; and rejects a reverse copy of the same type. Initial known links must still save with their new facts. Both commands reject self/duplicate or ambiguous pairs as applicable before writes. Find/export must preserve direction and link replay markers. This adds no permission for direct model/database access.
+
+
+## Duplicate-memory prevention — 2026-12-12
+
+The user requested that duplicate memories are not created. For an active fact with equal normalized `fact`, `what`, `why`, `who`, `when`, and `how`, reuse its node ID within a batch and across events. Ignore confidence, source, and embedding model for this comparison. Preserve case and punctuation; normalize Unicode and spacing; use `fact` when `what` is empty. Preserve the original node and vector and add the new source once per node per event. Return created/reused counts and the node ID for every request fact key.
+
+Use the existing first search result to recognize equal meaning with different wording. The model submits the saved canonical text only when meaning and details match. Without a result, use one safe `find` before capture. Similarity is a candidate check, not proof. Do not merge different people, times, or claims. Exact normalized matches are storage-enforced; reworded matches depend on retrieval and model judgment.
+
+Use the existing transaction lock and a unique active duplicate key. Handle older active nodes without a key on lookup miss, choosing the earliest matching node. Do not delete old duplicates. Do not reuse deleted or superseded nodes. Remove the active key on superseding. Skip a relation if reuse makes both ends the same node; reuse an exact existing relation and reject a reverse copy of the same type. All source, key, link, marker, and state changes remain in the capture transaction. Exercise failures at every transaction call.

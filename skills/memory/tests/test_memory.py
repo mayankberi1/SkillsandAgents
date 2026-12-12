@@ -183,6 +183,7 @@ class Session:
 
     def execute_write(self, callback):
         pending = []
+        new_links = []
         driver = self.driver
 
         class Transaction:
@@ -201,7 +202,28 @@ class Session:
                         else Result()
                     )
                 if "startNode(r).node_id AS from_node_id" in query:
-                    return Result(driver.existing_links)
+                    return Result(
+                        driver.existing_links
+                        + [
+                            {
+                                "link_id": item["link_id"],
+                                "from_node_id": item["from_node_id"],
+                            }
+                            for item in new_links
+                            if {item["from_node_id"], item["to_node_id"]}
+                            == {params["from_id"], params["to_id"]}
+                        ]
+                    )
+                if "CREATE (a)-[r:" in query:
+                    new_links.append(params)
+                if "RETURN n.node_id AS node_id" in query:
+                    return (
+                        Result([{"node_id": driver.dedup_nodes[params["key"]]}])
+                        if params["key"] in driver.dedup_nodes
+                        else Result()
+                    )
+                if "n.dedup_key IS NULL" in query:
+                    return Result([{"node": n} for n in driver.legacy_nodes])
                 if "n.status AS status" in query:
                     return (
                         Result([{"status": driver.target}])
@@ -249,6 +271,8 @@ class Driver:
         stored=None,
         link_duplicate=False,
         existing_links=None,
+        dedup_nodes=None,
+        legacy_nodes=None,
     ):
         self.fail_at = fail_at
         self.target = target
@@ -257,6 +281,8 @@ class Driver:
         self.stored = stored
         self.link_duplicate = link_duplicate
         self.existing_links = existing_links or []
+        self.dedup_nodes = dedup_nodes or {}
+        self.legacy_nodes = legacy_nodes or []
         self.committed = []
         self.outside = []
 
@@ -1252,3 +1278,159 @@ def test_export_keeps_link_replay_markers(tmp_path):
     assert json.loads(destination.read_text())["link_markers"] == [
         {"event_id": "later-event"}
     ]
+
+
+# Fact reuse checks use generated records only; they do not prove live Neo4j behavior.
+def fact_values(fact=FACT):
+    return graph.asdict(fact)
+
+
+def memory_creates(driver):
+    return [
+        params["values"]
+        for query, params in driver.committed
+        if "CREATE (n:Memory)" in query
+    ]
+
+
+def test_same_batch_fact_reuses_node_and_source():
+    driver = Driver()
+    other = copy.copy(FACT)
+    other.fact_key = "f2"
+    other.fact = "  The project  uses a graph.  "
+    result = graph.MemoryStore(driver).save_nodes(
+        [FACT, other], [], SOURCE, "e", {"f1": [1, 0], "f2": [0, 1]}, PROFILE
+    )
+    assert result["fact_ids"]["f1"] == result["fact_ids"]["f2"]
+    assert (result["created"], result["reused"]) == (1, 1)
+    assert len(memory_creates(driver)) == 1
+    assert sum("CREATE (s:SourceRef)" in q for q, _ in driver.committed) == 1
+
+
+def test_later_event_reuses_node_and_adds_source_without_replacing_values():
+    first = Driver()
+    original = save(first)
+    record = memory_creates(first)[0]
+    second = Driver(dedup_nodes={record["dedup_key"]: record["node_id"]})
+    changed_confidence = copy.copy(FACT)
+    changed_confidence.confidence = 0.25
+    result = graph.MemoryStore(second).save_nodes(
+        [changed_confidence], [], SOURCE, "later", {"f1": [0, 1]}, PROFILE
+    )
+    assert result["fact_ids"] == original["fact_ids"]
+    assert (result["created"], result["reused"]) == (0, 1)
+    assert memory_creates(second) == []
+    assert sum("CREATE (s:SourceRef)" in q for q, _ in second.committed) == 1
+    assert not any("SET n" in q for q, _ in second.committed)
+
+
+@pytest.mark.parametrize("field", ["fact", "what", "why", "who", "when", "how"])
+def test_changed_fact_detail_has_distinct_identity(field):
+    values = fact_values()
+    changed = dict(values, **{field: "different"})
+    assert graph._fact_identity(values) != graph._fact_identity(changed)
+
+
+def test_identity_normalizes_unicode_spacing_and_missing_what_only():
+    assert graph._fact_identity({"fact": "  Café  plan "}) == graph._fact_identity(
+        {
+            "fact": "Café plan",
+            "what": "Café plan",
+            "confidence": 0.2,
+            "fact_key": "other",
+        }
+    )
+    assert graph._fact_identity({"fact": "US"}) != graph._fact_identity({"fact": "us"})
+    assert graph._fact_identity({"fact": "Works?"}) != graph._fact_identity(
+        {"fact": "Works!"}
+    )
+
+
+def test_legacy_fact_reuses_oldest_node_and_assigns_key_without_cleanup():
+    older = dict(fact_values(), node_id="older", created_on="2026-01-01")
+    newer = dict(fact_values(), node_id="newer", created_on="2026-02-01")
+    driver = Driver(legacy_nodes=[newer, older])
+    result = save(driver)
+    assert result["fact_ids"] == {"f1": "older"}
+    assert result["created"] == 0
+    assert memory_creates(driver) == []
+    assignments = [p for q, p in driver.committed if "SET n.dedup_key" in q]
+    assert assignments == [{"id": "older", "key": graph._fact_identity(fact_values())}]
+    assert not any("DELETE" in q for q, _ in driver.committed)
+
+
+def test_fact_reuse_skips_self_update_without_superseding_node():
+    driver = Driver(dedup_nodes={graph._fact_identity(fact_values()): "older"})
+    result = save(driver, [graph.RelationInput("f1", "older", "UPDATES")])
+    assert result["skipped_self_links"] == 1
+    assert not any("CREATE (a)-[r:" in q for q, _ in driver.committed)
+
+
+def test_collapsed_fact_keys_reuse_same_relation():
+    driver = Driver()
+    other = copy.copy(FACT)
+    other.fact_key = "f2"
+    result = graph.MemoryStore(driver).save_nodes(
+        [FACT, other],
+        [graph.RelationInput(key, "older", "SUPPORTS") for key in ("f1", "f2")],
+        SOURCE,
+        "e",
+        {"f1": [1, 0], "f2": [1, 0]},
+        PROFILE,
+    )
+    assert result["created"] == 1
+    assert sum("CREATE (a)-[r:" in q for q, _ in driver.committed) == 1
+
+
+def test_collapsed_reverse_relation_rolls_back():
+    other = copy.copy(FACT)
+    other.fact_key = "f2"
+    driver = Driver()
+    with pytest.raises(common.MemoryError, match="reverse link"):
+        graph.MemoryStore(driver).save_nodes(
+            [FACT, other],
+            [
+                graph.RelationInput("f1", "older", "SUPPORTS"),
+                graph.RelationInput(
+                    to_fact_key="f2", relation_with="older", relation_type="SUPPORTS"
+                ),
+            ],
+            SOURCE,
+            "e",
+            {"f1": [1, 0], "f2": [1, 0]},
+            PROFILE,
+        )
+    assert driver.committed == []
+
+
+def test_active_fact_queries_and_unique_constraint():
+    driver = Driver()
+    store = graph.MemoryStore(driver)
+    store.ensure_schema()
+    assert any(
+        "Memory" in q and "n.dedup_key IS UNIQUE" in q for q, _ in driver.outside
+    )
+    save(driver, [graph.RelationInput("f1", "older", "UPDATES")])
+    lookups = [
+        q
+        for q, _ in driver.committed
+        if "dedup_key" in q and q.startswith("MATCH (n:Memory)")
+    ]
+    assert lookups and all("n.status = 'active'" in q for q in lookups)
+    assert any("REMOVE b.dedup_key" in q for q, _ in driver.committed)
+
+
+@pytest.mark.parametrize("reuse", [False, True])
+@pytest.mark.parametrize("with_relation", [False, True])
+def test_every_capture_write_failure_rolls_back(reuse, with_relation):
+    kwargs = (
+        {"dedup_nodes": {graph._fact_identity(fact_values()): "same"}} if reuse else {}
+    )
+    relations = [graph.RelationInput("f1", "older", "UPDATES")] if with_relation else []
+    completed = Driver(**kwargs)
+    save(completed, relations)
+    for step in range(1, len(completed.committed) + 1):
+        driver = Driver(fail_at=step, **kwargs)
+        with pytest.raises(RuntimeError, match="injected failure"):
+            save(driver, relations)
+        assert driver.committed == []
