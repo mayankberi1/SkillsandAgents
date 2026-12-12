@@ -28,12 +28,14 @@ from memory_common import (
     write_key,
 )
 from memory_store import (
+    ExistingRelationInput,
     FactInput,
     MemoryStore,
     RelationInput,
     SourceInput,
     check_text,
     validate_capture,
+    validate_existing_relations,
 )
 
 
@@ -90,7 +92,7 @@ def _embed(texts, profile):
     )
 
 
-def _payload(args) -> dict:
+def _payload(args, fields: set[str] | None = None) -> dict:
     text = (
         Path(args.input).read_text(encoding="utf-8")
         if args.input
@@ -99,13 +101,18 @@ def _payload(args) -> dict:
     if len(text) > 1_000_000:
         raise MemoryError("invalid_input: payload is too large.")
     payload = json.loads(text)
-    if not isinstance(payload, dict) or set(payload) - {
-        "facts",
-        "relations",
-        "source",
-        "event_id",
-        "node_id",
-    }:
+    allowed = (
+        fields
+        if fields is not None
+        else {
+            "facts",
+            "relations",
+            "source",
+            "event_id",
+            "node_id",
+        }
+    )
+    if not isinstance(payload, dict) or set(payload) - allowed:
         raise MemoryError("invalid_input: unknown payload fields.")
     return payload
 
@@ -159,6 +166,19 @@ def cmd_save_nodes(args) -> dict:
             dict(zip((f.fact_key for f in facts), vectors, strict=True)),
             profile,
         )
+    finally:
+        store.close()
+
+
+def cmd_link_nodes(args) -> dict:
+    payload = _payload(args, {"relations", "harness", "event_id"})
+    relations = [ExistingRelationInput(**item) for item in payload.get("relations", [])]
+    harness, event_id = payload.get("harness", ""), payload.get("event_id", "")
+    validate_existing_relations(relations, harness, event_id)
+    store = MemoryStore(_driver())
+    try:
+        store.ensure_schema()
+        return store.link_nodes(relations, harness, event_id)
     finally:
         store.close()
 
@@ -283,6 +303,9 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name)
         p.add_argument("--input", help="JSON file; defaults to standard input.")
         p.set_defaults(func=cmd_save_nodes, correction=name == "correct")
+    p = sub.add_parser("link_nodes")
+    p.add_argument("--input", help="JSON file; defaults to standard input.")
+    p.set_defaults(func=cmd_link_nodes)
     p = sub.add_parser("find")
     p.add_argument("--query", required=True)
     p.add_argument("--limit", type=int, default=10)

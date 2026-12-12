@@ -23,7 +23,7 @@ If a step needs the user, give the exact steps for their OS, actual paths and co
 
 1. Call the Memory skill for every user message. Pass the message text and the source reference when the harness provides one. Do not pass full tool results, passwords, tokens, or payment numbers.
 2. Read the message text. Select durable facts only. Do not select questions, jokes, temporary details, or unsupported guesses. Leave unsupported detail fields empty. Do not guess.
-3. Propose links only to existing nodes that the first prompt search returned. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, `RELATED_TO`. Every link points from the new fact to the earlier node. Do not run another search for link targets.
+3. Propose links between a new fact and an existing node returned by the first prompt search. Choose the direction from the meaning of the relationship. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`, `RELATED_TO`. Use `from_fact_key` for new-to-existing or `to_fact_key` for existing-to-new. Do not run another search for link targets.
 4. Prepare facts and all links supported by the current message together. Send one `save_nodes` call with the facts, relations, source, and event ID. Python validates every proposal, creates the vectors, and saves facts, vectors, sources, the replay marker, links, and any superseded states in one database transaction. All writes commit together or none. Do not save facts first and add their already-known links in a second call.
 5. If the model finds no supported new or changed facts, skip the save call. Do not force a save.
 6. Report failures plainly. A confirmed validation or rollback failure saves no facts or links. If a connection fails during commit, the result can be unknown; say that save is not confirmed and retry the same event ID. Do not claim success or no writes when the outcome is unknown.
@@ -35,6 +35,7 @@ Run the scripts with `uv` on every operating system. The command interface is th
 ```
 uv run --script scripts/memory.py status
 uv run --script scripts/memory.py save_nodes --input payload.json
+uv run --script scripts/memory.py link_nodes --input links.json
 uv run --script scripts/memory.py find --query "text" --limit 10
 uv run --script scripts/memory.py correct --input correction.json
 uv run --script scripts/memory.py delete --node-id NODE_ID
@@ -66,6 +67,11 @@ When setup is missing, pause the memory operation and follow the confirmed setup
     "relation_with": "earlier-node-id",
     "relation_type": "EXTENDS",
     "evidence": "The new fact adds a detail to the earlier fact."
+  }, {
+    "to_fact_key": "f1",
+    "relation_with": "supporting-node-id",
+    "relation_type": "SUPPORTS",
+    "evidence": "The existing fact supports this new fact."
   }],
   "source": {"harness": "example", "conversation_id": "...", "source_uri": "...", "event_time": "2026-12-11T00:00:00+00:00"},
   "event_id": "..."
@@ -74,11 +80,32 @@ When setup is missing, pause the memory operation and follow the confirmed setup
 
 `correct` accepts the same payload with one fact, no supplied relations, and an added `node_id` for the old node. Keep the real source and a stable event ID for each correction.
 
-`fact_key` is unique inside one request. `relation_with` must be a node ID from the first search result. Missing detail fields stay empty strings. If `what` is empty, Python uses the supplied fact text. A source must include a harness name and conversation ID. If these are unavailable, report the gap and skip capture; do not invent a source.
+`fact_key` is unique inside one request. Each capture relation must supply exactly one of `from_fact_key` and `to_fact_key`, naming a fact in the request. `relation_with` is the existing node ID from the first search result in both forms. One pair may appear only once per request; a duplicate or reversed copy rejects the request before embedding. Missing detail fields stay empty strings. If `what` is empty, Python uses the supplied fact text. A source must include a harness name and conversation ID. If these are unavailable, report the gap and skip capture; do not invent a source.
 
 BL-039 provides capture and explicit `find`. Search before each reply, graph expansion, and context compaction follow in BL-049. Until then, use targets from an explicit `find` result already available in this turn. Do not claim the full search flow is installed.
 
-Do not create an automatic reverse link for the same connection. Link direction states meaning; a second link is not needed for the planned traversal in both directions. In particular, `new UPDATES old` must not produce `old UPDATES new`. A genuine relationship learned in a later message between existing facts may use a supported skill operation; it must not be a second step for links already known during the original capture. The current `save_nodes` format permits new-to-existing links only. Report an unsupported direction instead of reversing its meaning or bypassing the skill.
+Do not create an automatic reverse link for the same connection. Link direction states meaning; a second link is not needed for the planned traversal in both directions. In particular, `new UPDATES old` must not produce `old UPDATES new`. A genuine relationship learned in a later message between existing facts may use a supported skill operation; it must not be a second step for links already known during the original capture. `UPDATES` supersedes its actual target, including a newly saved fact if an existing fact replaces it. Choose that direction from the facts, not from the order in which nodes were stored.
+
+## Links learned after capture
+
+Use `link_nodes` only for newly discovered relationships between nodes already saved. Initial facts and their known links still belong in one `save_nodes` call. Supply saved IDs returned by skill reads or saves; do not create another vector search merely to add a link.
+
+```json
+{
+  "harness": "example",
+  "event_id": "later-link-event",
+  "relations": [{
+    "from_node_id": "saved-source-node-id",
+    "to_node_id": "saved-target-node-id",
+    "relation_type": "SUPPORTS",
+    "evidence": "Later information establishes this relationship."
+  }]
+}
+```
+
+`link_nodes` validates both nodes and commits the full link batch, any `UPDATES` target state, and a `LinkEvent` replay marker in one transaction. It creates no memories or vectors. The same event ID returns duplicate status and does not recreate deleted links. An exact existing link is reused without changing its earlier evidence; a reverse copy of the same type is rejected. Return values include `link_ids`, `created`, and `reused` for a successful new event. Empty batches, self-links, and repeated pairs in one request are rejected. Use one event ID for the complete batch and keep it for retries. Report an unknown commit result accurately.
+
+`find` returns both incoming and outgoing links with `from_node_id` and `to_node_id`, preserving their actual direction. Following a link from either side does not create a second stored link.
 
 ## Safety rules
 

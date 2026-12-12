@@ -1,10 +1,10 @@
 # Memory solution design — BL-039 scope 10
 
 Date: 2026-12-11  
-Revision: 12  
+Revision: 13
 Backlog: revision 245; approved queue revision 26  
-Requirements: [BL-039 revision 10](memory-requirements.md), user direction recorded 2026-12-11  
-Status: revision 12 approved as APR-MEM-SD-009; implementation is under review
+Requirements: [BL-039 revision 11](memory-requirements.md), user direction recorded 2026-12-12
+Status: revision 13 records the user-approved either-direction and later-link extension; implementation is under review
 
 ## Purpose
 
@@ -58,7 +58,7 @@ sequenceDiagram
 2. Python embeds the prompt, searches the closest active nodes, follows all six link types in both directions to the selected depth, and compacts the result to the context budget. It returns the context and the related node records, including node IDs and source references. BL-049 owns these search settings.
 3. The harness gives the original prompt and returned context to the model. The model uses both to prepare its reply. If search fails, it continues without memory and does not claim that it used memory.
 4. Before the final reply, the same model selects durable facts supported by the user's prompt and proposes links to suitable earlier nodes from the first search result. It passes both proposals and the source reference to one `save_nodes` call. It does not pass raw prompt text to Python for fact extraction.
-5. `save_nodes` accepts `facts`, `relations`, `source`, and `event_id`. Each fact has a unique request-local `fact_key` and has `what`, `why`, `who`, `when`, and `how`; include only details supported by the prompt and leave missing details empty. Each relation has a `from_fact_key`, `relation_with` (an earlier node ID from the first search result), `relation_type`, and `evidence`. Example:
+5. `save_nodes` accepts `facts`, `relations`, `source`, and `event_id`. Each fact has a unique request-local `fact_key` and has `what`, `why`, `who`, `when`, and `how`; include only details supported by the prompt and leave missing details empty. Each relation has exactly one of `from_fact_key` (new source) or `to_fact_key` (new target), `relation_with` (the existing node ID from the first search result), `relation_type`, and `evidence`. Example:
 
 ```json
 {
@@ -151,11 +151,12 @@ Commands: `config set-embedding`, `config set-embedding-key`, `status`, and `ree
 | `SourceRef` node | `source_ref`, harness, conversation ID, optional source link, event time, and availability. A `SUPPORTED_BY` link connects it to each fact node from that source. |
 | Fact relation | A graph link from one `Memory` node to another. Its target is `relation_with`; its type is one of the six listed above. Store a link ID, creation time, and short evidence. One node can have several links. |
 | `CaptureEvent` marker | Harness, event ID, status, and creation time. Unique on `(harness, event_id)`. This is an internal replay marker, not a memory. Keep a minimal marker after deletion. |
+| `LinkEvent` marker | Harness, event ID, link IDs, status, and creation time. Unique on `(harness, event_id)` separately from capture. Retained after deletion and included in export for replay protection. |
 | `EmbeddingGeneration` record | Model, endpoint, vector size, template version, vector and index names, state, and creation time. Never store API keys. This record supports safe model changes. |
 
 The model returns a concise `fact` and the five detail fields. It leaves unsupported details empty. `confidence` is the model's estimate that the fact follows from the message. Python creates `node_id`, `created_on`, `source_ref`, and the vector. `when` describes the fact; `event_time` describes the source message.
 
-Links point from a new node to an earlier node. `SUPPORTS` means the new fact supports the earlier fact. `CONTRADICTS` means they conflict; keep both active. `RELATED_TO` means they have a useful connection without support, conflict, derivation, extension, or update. Only `UPDATES` supersedes the earlier node. Search can traverse every link in either direction.
+Links can point from new to existing, or existing to new. Request-local fact keys distinguish new facts from saved node IDs. `SUPPORTS` means the new fact supports the earlier fact. `CONTRADICTS` means they conflict; keep both active. `RELATED_TO` means they have a useful connection without support, conflict, derivation, extension, or update. Only `UPDATES` supersedes the actual link target, regardless of when its node was stored. Search can traverse every link in either direction.
 
 In normal results, show the user's fields: node ID, fact, created time, status, relation targets and types, vector, and source reference. Store each generation's vector with its own index. Do not compare vectors from different generations. Neo4j documents vector indexes in Community Edition. [Neo4j vector indexes](https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/vector-indexes/).
 
@@ -175,7 +176,8 @@ The skill sends structured values. It does not send `message_text` to Python.
 
 | Function | Parameters | What it does and returns |
 |---|---|---|
-| `save_nodes` | `facts: list[FactInput]`, `relations: list[RelationInput]`, `source: SourceInput`, `event_id: str`. `FactInput` has request-local `fact_key`, `fact`, `what`, `why`, `who`, `when`, `how`, and `confidence`. `RelationInput` has `from_fact_key`, `relation_with` (an earlier node ID), `relation_type`, and `evidence`. `SourceInput` has `harness`, `conversation_id`, optional `source_uri`, and optional `event_time`. | Checks inputs, creates vectors, then saves fact nodes, source links, event marker, relations, and `UPDATES` status changes in one database transaction. Any database write failure rolls back all of them. Returns the fact-key to node-ID map and duplicate status. Does not accept the full message. |
+| `save_nodes` | `facts: list[FactInput]`, `relations: list[RelationInput]`, `source: SourceInput`, `event_id: str`. `FactInput` has request-local `fact_key`, `fact`, `what`, `why`, `who`, `when`, `how`, and `confidence`. `RelationInput` has optional `from_fact_key` and `to_fact_key` (exactly one), `relation_with` (the existing node ID), `relation_type`, and `evidence`. `SourceInput` has `harness`, `conversation_id`, optional `source_uri`, and optional `event_time`. | Checks inputs, creates vectors, then saves fact nodes, source links, event marker, relations, and `UPDATES` status changes in one database transaction. Any database write failure rolls back all of them. Returns the fact-key to node-ID map and duplicate status. Does not accept the full message. |
+| `link_nodes` | `relations: list[ExistingRelationInput]`, `harness: str`, `event_id: str`. Each relation has `from_node_id`, `to_node_id`, `relation_type`, and optional `evidence`. | Validates saved endpoints and commits the requested link batch, update target states, and replay marker atomically. Reuses exact existing links and rejects reverse copies of the same type. Returns link IDs, created/reused counts, or duplicate status. Creates no memories or vectors. |
 | `search_context` (BL-049) | `query_text: str`, `top_k: int`, `graph_depth: int | None`, `context_budget: int`. | Before the reply, finds close nodes, follows all six link types in both directions to the chosen depth, and compacts the result. Returns context text and the related node records with IDs, facts, states, sources, and scores. The model uses these returned node IDs when it proposes links after capture; it does not run another search. An unset depth means unlimited traversal. |
 | `configure_embedding` | `base_url: str`, `model: str`. | Checks and saves the endpoint and model. Returns whether vectors need rebuild. |
 | `set_embedding_key` | No parameters; prompts for a hidden key. | Saves the key in the OS keyring and returns success or a safe error. |
@@ -238,3 +240,13 @@ Setup recreates its complete plan for apply and compares the digest, including s
 Setup binds Bolt to loopback and disables HTTP/HTTPS. It changes the initial password over Bolt with parameters, using hidden input and no secret arguments or environment values. Windows service setup uses LocalService before start; Linux/macOS use the desktop user. Failed initialization attempts to stop the service. No live install has verified these paths.
 
 Deletion removes fact content, vectors, source links, and relations while retaining minimal node/event markers. Export uses private files and refuses overwrite by default. A lost commit acknowledgement has an unknown outcome; retry the same event ID instead of claiming that nothing was saved.
+
+## Approved relation extension — 2026-12-12
+
+`RelationInput(from_fact_key="", relation_with="", relation_type="", evidence="", to_fact_key="")` retains old positional/new-to-existing inputs and adds the reverse direction. Exactly one fact key must identify a fact in this capture. A new/existing pair appears at most once per request, including reverse copies. Fields and pairs validate before embedding. The existing transaction validates the existing node, creates all facts, resolves the selected source/target, and stores only the supplied directed relations. The common relation writer applies `UPDATES` to its actual target. A confirmed failure rolls back memories, sources, links, marker, and state changes; an unknown commit result still requires the same event ID on retry.
+
+`ExistingRelationInput(from_node_id, to_node_id, relation_type, evidence="")` supports `link_nodes(relations, harness, event_id)`. Both endpoints must already exist and be non-deleted. The function locks the same Memory state, checks the separate `LinkEvent` marker, checks existing edges, and writes its batch using the same relation writer as capture. Exact existing links are reused without replacing evidence. Reverse same-type copies are rejected. The link batch and `LinkEvent` commit together. Replay returns the saved IDs without recreating deleted links. Link events are unique on `(harness, event_id)` separately from capture events.
+
+`memory.py link_nodes` takes a JSON object with only `relations`, `harness`, and `event_id`. No embedding configuration or model call is needed. `find` returns adjacent links from either direction with both stored endpoints. Export includes `link_markers` so later-link replay records are preserved. This command is for later discovery; it does not split the initial save into two stages.
+
+Changed owners: `memory_store.py` — relation inputs/validators, shared `_create_relation`, capture and later-link transactions, schema, find, and export; `memory.py` — strict link payload/command/parser; skill/harness/setup references — formats and atomicity rules; tests — input, direction, duplicate/replay, rollback, and read/export contracts. No second Cypher owner, graph store, or direct model database path is added.

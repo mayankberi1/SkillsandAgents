@@ -73,7 +73,7 @@ Settings and data use the standard user paths for the host. Config files and exp
 uv run --script scripts/memory.py export --destination FILE
 ```
 
-Exports contain non-deleted facts and their vectors, six relation types, sources, event markers, embedding profiles, and active state. Deleted fact content and its relations are removed; minimal node and event markers prevent replay. Export is a readable record, not a database restore command.
+Exports contain non-deleted facts and their vectors, six relation types, sources, capture/link event markers, embedding profiles, and active state. Deleted fact content and its relations are removed; minimal node and event markers prevent replay. Export is a readable record, not a database restore command.
 
 Back up the Neo4j data directory only while the database is stopped. Restore an approved backup to the same installation, check native keyring access, and run `status`. Do not copy live database files or claim a restore passed without checking it.
 
