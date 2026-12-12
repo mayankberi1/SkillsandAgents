@@ -6,7 +6,7 @@ Store one small independent fact per node. For example, a preferred name, a loca
 
 A fact may supply `parent_node_ids` (saved IDs) and `parent_fact_keys` (keys in the same save request). Both lists can be used together. Each fact may have multiple parents and multiple children, but the links must not form a cycle. Repeated parent IDs are stored once. Shared ancestors are valid. The entire save rolls back if an assignment fails.
 
-The database stores child-to-parent `HAS_PARENT` links. Children are the inverse of those links, not another stored list. Hierarchy is separate from the five semantic relation types. Do not infer a parent solely from a semantic relation or create HAS_PARENT through link_nodes; the validated parent operations own it. Traversal still follows only parents upward and only children downward, without centre-node checks or changes of direction.
+The database stores parent IDs on each child node. Children are found from these IDs. Hierarchy is separate from the five semantic relation types. Do not infer a parent solely from a semantic relation; the validated parent operations own it. Traversal still follows only parents upward and only children downward, without centre-node checks or changes of direction.
 
 For an existing node, use:
 
@@ -14,7 +14,7 @@ For an existing node, use:
 {"node_id": "child-id", "parent_node_ids": ["parent-a", "parent-b"]}
 ```
 
-Pass it to `set_parents --input parents.json`. This explicitly replaces the full parent set; an empty list detaches all parents. New capture adds its supplied parents to a reused fact without removing existing parents. The old single-parent input fields and set_parent command remain compatible; set_parent replaces the set with one parent, so use the plural operation for multiple parents. Old parent_node_id data remains readable; a touched assignment converts that node's old reference to a hierarchy link. There is no broad migration.
+Pass it to `set_parents --input parents.json`. This explicitly replaces the full parent set; an empty list detaches all parents. New capture adds its supplied parents to a reused fact without removing existing parents. The old single-parent input fields and set_parent command remain compatible; set_parent replaces the set with one parent, so use the plural operation for multiple parents. Old parent_node_id data remains readable; a touched assignment converts that node's old reference to a parent ID list. There is no broad migration.
 
 For a corrected micro fact, include all known parent references in the replacement proposal. No command automatically moves an old node's children. Use only intended assignments; do not replace the parent set to remove a valid branch merely because another branch applies.
 
@@ -29,7 +29,7 @@ For a corrected micro fact, include all known parent references in the replaceme
 7. For facts from the same source, put missing parents before their details in one `save_nodes` batch. Use unique fact keys and `parent_fact_keys` for new parents. Use `parent_node_ids` for saved parents. Include both lists if the fact has both kinds of parent. Resolve the complete chain before submitting it; the command saves facts, parent assignments, sources, and known semantic links together or rolls back the batch.
 8. If the missing parents and details come from different sources, retain each actual source and save the source groups in parent-before-child order. Wait for the earlier result and use its returned IDs. Keep stable distinct event IDs for those groups and reuse them on retries. Do not attribute an earlier sourced parent to the current message.
 
-Retain an existing node's valid parents. If a required saved parent is unconnected, first save its supported missing ancestors, then attach that saved node with `set_parents` before saving new details beneath it. Use distinct stable event IDs for any separate capture batches. Add another supported parent when a fact belongs to another branch; do not remove an existing valid parent to fit it into one branch. For newly created facts, include the parent in the initial save instead of adding it later. Do not perform a broad reorganization of old records. The parent reference itself makes the tree connection; add semantic relations only when their meanings and supported command inputs justify them. Do not add automatic reverse links or reintroduce RELATED_TO.
+Retain an existing node's valid parents. If a required saved parent is unconnected, first save its supported missing ancestors, then attach that saved node with `set_parents` before saving new details beneath it. Use distinct stable event IDs for any separate capture batches. Add another supported parent when a fact belongs to another branch; do not remove an existing valid parent to fit it into one branch. For newly created facts, include the parent in the initial save instead of adding it later. Do not perform a broad reorganization of old records. The parent reference itself makes the tree connection; add semantic relations only when their meanings and supported command inputs justify them. Do not add automatic reverse links .
 
 ### Example: two missing parents
 
@@ -77,7 +77,7 @@ uv run --script scripts/memory.py search_context --query "Project A" --limit 10 
 
 Follow children downward from each original match. Separately follow all parent references upward from those same matches. Never turn downward from an ancestor or restart traversal from a semantic neighbor. Stop only at missing links, the selected depth, or already visited nodes; do not inspect text to detect a profile or centre. A root that is itself an initial match can therefore return its descendants.
 
-Include direct semantic neighbors of initial matches and descendants when the extra hop fits the depth. Do not expand those neighbors or read semantic neighbors from ancestor-only nodes. Do not use the retired RELATED_TO type for context expansion. Multiple original matches can independently select several branches.
+Include direct semantic neighbors of initial matches and descendants when the extra hop fits the depth. Do not expand those neighbors or read semantic neighbors from ancestor-only nodes. Multiple original matches can independently select several branches.
 
 Results contain each stored node ID once, with its sources, status, relation direction, and `context_roles` (`seed`, `ancestor`, `descendant`, or `linked`). A repeated initial match keeps its highest score. Reached nodes do not need to meet the initial score threshold. Different node IDs are not merged merely because their text is similar. Deleted content is excluded; superseded ancestors and explicit semantic neighbors remain marked as history. Vector arrays are omitted from context results. Only relations between returned nodes appear in that result.
 

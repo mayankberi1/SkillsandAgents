@@ -1272,7 +1272,7 @@ def test_find_keeps_both_endpoints_of_incoming_links():
 def test_export_keeps_link_replay_markers(tmp_path):
     driver = MagicMock()
     tx = Mock()
-    tx.run.side_effect = lambda query: (
+    tx.run.side_effect = lambda query, **kwargs: (
         Result([{"item": {"event_id": "later-event"}}])
         if "LinkEvent" in query
         else Result()
@@ -1779,7 +1779,7 @@ def test_remove_links_only_removes_selected_edges(relation_type, count):
 
 @pytest.mark.parametrize(
     "relation_type",
-    ["", "UNKNOWN", "SUPPORTED_BY", "RELATED_TO] DELETE n //", None, []],
+    ["", "UNKNOWN", "UNKNOWN] DELETE n //", None, []],
 )
 def test_remove_links_invalid_type_never_opens_transaction(relation_type):
     driver = Driver()
@@ -1792,7 +1792,7 @@ def test_remove_links_invalid_type_never_opens_transaction(relation_type):
 def test_remove_links_failure_rolls_back(fail_at):
     driver = Driver(fail_at=fail_at)
     with pytest.raises(RuntimeError):
-        graph.MemoryStore(driver).remove_links("RELATED_TO")
+        graph.MemoryStore(driver).remove_links("SUPPORTS")
     assert driver.committed == []
 
 
@@ -1803,9 +1803,9 @@ def test_remove_links_cli_reuses_store_without_embeddings(monkeypatch, capsys):
     monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
     embed = Mock(side_effect=AssertionError("must not embed"))
     monkeypatch.setattr(memory, "_embed", embed)
-    assert memory.main(["remove_links", "--relation-type", "RELATED_TO"]) == 0
+    assert memory.main(["remove_links", "--relation-type", "SUPPORTS"]) == 0
     assert json.loads(capsys.readouterr().out)["removed"] == 5
-    store.remove_links.assert_called_once_with("RELATED_TO", None)
+    store.remove_links.assert_called_once_with("SUPPORTS", None)
     store.close.assert_called_once()
     embed.assert_not_called()
 
@@ -1815,13 +1815,15 @@ def test_remove_links_requires_type(capsys):
     assert json.loads(capsys.readouterr().err)["code"] == "invalid_arguments"
 
 
-def test_legacy_related_to_inputs_remain_compatible():
-    graph.validate_capture(
-        [FACT], [graph.RelationInput("f1", "older", "RELATED_TO")], SOURCE, "e"
-    )
-    graph.validate_existing_relations(
-        [graph.ExistingRelationInput("a", "b", "RELATED_TO")], "test", "e"
-    )
+def test_unknown_relation_inputs_are_rejected():
+    with pytest.raises(common.MemoryError):
+        graph.validate_capture(
+            [FACT], [graph.RelationInput("f1", "older", "UNKNOWN")], SOURCE, "e"
+        )
+    with pytest.raises(common.MemoryError):
+        graph.validate_existing_relations(
+            [graph.ExistingRelationInput("a", "b", "UNKNOWN")], "test", "e"
+        )
 
 
 @pytest.mark.parametrize("node_ids", [["a", "b"], ["a", "b", "c"]])
@@ -1840,7 +1842,7 @@ def test_remove_links_limits_both_endpoints_to_selected_nodes(node_ids):
 def test_remove_links_bad_node_selection_never_broadens_to_all(node_ids):
     driver = Driver()
     with pytest.raises(common.MemoryError):
-        graph.MemoryStore(driver).remove_links("RELATED_TO", node_ids)
+        graph.MemoryStore(driver).remove_links("SUPPORTS", node_ids)
     assert driver.committed == []
 
 
