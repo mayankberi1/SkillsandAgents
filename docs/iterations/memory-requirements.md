@@ -197,3 +197,5 @@ The user chose vector-only normal output while retaining versioned database fiel
 ## Current directed link requirement
 
 Memory has no parent or child fields. The five directed fact links are the only links between memories. Search starts from vector matches and follows outgoing and incoming links in separate passes without changing direction. Omitted depth means full traversal. A save can link two new facts or a new and saved fact in one transaction. No porting, migration, or compatibility path is required.
+
+The first user profile fact is the central user node. Each user topic has a supported directed path to it. Details link through the most specific relevant fact, without a direct link from every detail to the central node. The model selects and saves these links with the facts; the database does not add automatic links.
