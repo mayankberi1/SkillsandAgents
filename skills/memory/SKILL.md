@@ -23,11 +23,48 @@ If a step needs the user, give the exact steps for their OS, actual paths and co
 
 After setup, follow [user-profile.md](references/user-profile.md) before saving ordinary memories. Use one known identity or demographic fact for the first profile node. This is the central user node. Ask for missing details and store each further detail as its own fact node. Reuse an existing profile. This order and connection rule depend on the model following these instructions; the Python commands do not enforce them.
 
+## Narrative facts and event dates
+
+Build a connected story from the profile. Write one complete claim per fact. Link each fact to the most specific related fact. Every fact except the profile must have a directed path to the profile. Use more than one parent only when each link has a supported meaning.
+
+Every fact has a `fact_date` field. It records when the fact happened, not when Memory saved it. Use an ISO 8601 date or date-time when known. Use `""` when the event date is unknown. Do not guess a date or use `created_on` as the event date. Put known dates in the sentence when relevant. When two known dates conflict for the same fact, keep the claims separate and use `CONTRADICTS` if supported; do not overwrite a saved date.
+
+- Use `EXTENDS` to add detail or context.
+- Use `UPDATES` from the earlier state to the later state when one state replaces another. Keep the old fact as history.
+- Use `SUPPORTS` when evidence confirms a fact.
+- Use `CONTRADICTS` when two claims conflict.
+- Use `DERIVES` only when one fact follows from another.
+
+Use `fact_date`, not the save time, to order a story. If an event arrives late, compare its date with the saved facts. Use `insert_node` only when one existing directed link belongs between the earlier and later facts. The caller must choose the exact old link and a supported type for each new link. The command supports all five types. It does not sort facts or decide which links are true. If dates do not establish the order, do not insert; ask when needed.
+
+### Fictional example
+
+This example is invented. Do not save these facts as user memories. The dates after `fact_date` show when each claim happened. Empty date means the date is unknown.
+
+```text
+Profile: "User profile: Mira Chen is an architect." [fact_date=""]
+  ├─ EXTENDS → "Mira Chen joined Northbank Studio." [fact_date="2021-03-03"]
+  │    └─ EXTENDS → "Mira Chen became a project lead at Northbank Studio." [fact_date="2022-07-01"]
+  │         └─ UPDATES → "Mira Chen became a design director at Northbank Studio." [fact_date="2024-01-15"]
+  ├─ EXTENDS → "Mira Chen lived in Wellington." [fact_date="2020-01-01"]
+  │    └─ UPDATES → "Mira Chen moved to Melbourne." [fact_date="2023-09-08"]
+  │         └─ SUPPORTS ← "A rental agreement dated 2023-09-08 lists Mira Chen's Melbourne address." [fact_date="2023-09-08"]
+  ├─ EXTENDS → "Mira Chen is married to Alex Rivera." [fact_date="2019-11-02"]
+  │    └─ EXTENDS → "Mira Chen and Alex Rivera have a child named Ren Chen-Rivera." [fact_date="2020-05-11"]
+  ├─ EXTENDS → "Mira Chen and Alex Rivera have a child named Ren Chen-Rivera." [fact_date="2020-05-11"]
+  │    └─ EXTENDS → "Ren Chen-Rivera started at Harbour Primary School." [fact_date="2025-02-03"]
+  └─ EXTENDS → "Mira Chen began a rail station renewal project." [fact_date="2024-02-10"]
+       ├─ EXTENDS → "The station project uses reclaimed timber." [fact_date=""]
+       └─ EXTENDS → "The station project received planning approval." [fact_date="2024-06-06"]
+```
+
+Ren's one fact has two incoming `EXTENDS` links: one from Mira's profile and one from the marriage fact that introduces Alex. Keep one fact node; do not copy it for each parent. Each incoming link must be supported.
+
 ## Capture facts
 
 1. Call the Memory skill for every user message. Pass the message text and the source reference when the harness provides one. Do not pass full tool results, passwords, tokens, or payment numbers.
 2. Complete the profile-first step above. Wait for a confirmed profile save or reuse before saving other facts. If profile storage is declined or cannot finish, continue the user's task without memory capture.
-3. Read the message text. Select durable facts only. Each node must contain one small, independently stated fact. Split separate claims into separate nodes, including profile and demographic details. Use who, what, when, where, why, and how as writing prompts. Include only known, relevant details within `fact`; do not send them as separate fields. Do not select questions, jokes, temporary details, or unsupported guesses. Omit unknown details from the claim. Do not guess.
+3. Read the message text. Select durable facts only. Each node must contain one small, independently stated fact. Split separate claims into separate nodes, including profile and demographic details. Include a `fact_date` in every fact proposal: use the supported event date or date-time in ISO 8601, or `""` when unknown. Use who, what, when, where, why, and how as writing prompts. Include only known, relevant details within `fact`; do not send them as separate fields. Do not select questions, jokes, temporary details, or unsupported guesses. Omit unknown details from the claim. Do not guess.
 4. Use [directed links](references/graph-search.md) for supported relations between facts. Every saved memory except the central profile fact must have a directed path to that fact. The path may be one link or may pass through other facts. Link a detail to the most specific relevant fact on the path. Do not save an unconnected fact or link every detail directly to the central fact.
 5. Propose supported directed links between two new facts or between a new fact and a saved node from the first search. Allowed types: `DERIVES`, `EXTENDS`, `UPDATES`, `SUPPORTS`, `CONTRADICTS`. Use both fact keys for two new facts, or one fact key and `relation_with` for a saved node. Do not run another search for link targets.
 6. Prepare facts and all known links supported by the current message together. Send one `save_nodes` call for each source group. Python validates every proposal, creates the vectors, and saves facts, vectors, sources, the replay marker, links, and any superseded states in one database transaction. All writes commit together or none. Do not save facts first and add their already-known links in a second call.
@@ -42,6 +79,8 @@ Run the scripts with `uv` on every operating system. The command interface is th
 uv run --script scripts/memory.py status
 uv run --script scripts/memory.py save_nodes --input payload.json
 uv run --script scripts/memory.py link_nodes --input links.json
+uv run --script scripts/memory.py insert_node --input insert.json
+uv run --script scripts/memory.py backfill_fact_dates
 uv run --script scripts/memory.py remove_links --relation-type TYPE
 uv run --script scripts/memory.py find --query "text" --limit 10
 uv run --script scripts/memory.py search_context --query "text" --limit 10
@@ -65,7 +104,8 @@ When setup is missing, pause the memory operation and follow the confirmed setup
     {
       "fact_key": "f1",
       "fact": "The Memory project uses Neo4j Community.",
-      "confidence": 0.98
+      "confidence": 0.98,
+      "fact_date": ""
     }
   ],
   "relations": [
@@ -86,6 +126,8 @@ When setup is missing, pause the memory operation and follow the confirmed setup
 
 `correct` accepts the same payload with one fact, no supplied relations, and an added `node_id` for the old node. Keep the real source and a stable event ID for each correction.
 
+Every fact input has `fact_date`. It is the date the fact happened. Use an ISO 8601 date or date-time, or `""` if unknown. `created_on` remains the save time. A known date can fill an empty date on a reused fact. If both dates are known and differ, the save fails with a fact-date conflict; do not overwrite the old date. Run `uv run --script scripts/memory.py backfill_fact_dates` after upgrading an existing database. It sets only missing dates on active and superseded facts to `""`; it does not infer dates or alter deleted markers, vectors, sources, links, or status.
+
 `fact_key` is unique inside one request. Each capture relation supplies either two fact keys from this request or one fact key and `relation_with`, a saved node ID. One pair may appear only once per request; a duplicate or reversed copy rejects the request before embedding. `fact` is the complete claim that is stored and embedded. Who/what/when/why/how are guidance, not new record fields. A source must include a harness name and conversation ID. If these are unavailable, report the gap and skip capture; do not invent a source.
 
 Use `search_context` for context before a reply, then reuse those returned IDs for capture and links. `find` remains the immediate vector read. Follow [graph-search.md](references/graph-search.md) for search parameters and traversal rules. The command returns structured records; the model compacts relevant details when needed. Automatic harness execution and a script-enforced context budget remain outside this change.
@@ -98,7 +140,7 @@ Compare each proposed fact with the active memories returned by the first search
 
 When an active memory has the same meaning and all the same details, use its saved `fact` text in the save proposal. Keep the current source and event ID. Do not treat a close vector score as proof of the same fact. Keep different people, times, conditions, and changed or conflicting details separate. If you cannot confirm a match, do not claim that a reworded duplicate was excluded.
 
-`save_nodes` reuses an active node when the final fact text matches after Unicode and space normalization. It preserves case and punctuation. New nodes do not store separate five-question fields. Request keys, confidence, source, and embedding model do not change this match. Reuse keeps the saved node ID, original details, and vector; it adds the current source once per node per event. Different request keys with the same content return the same saved node ID. Each request key must still be unique.
+`save_nodes` reuses an active node when the final fact text matches after Unicode and space normalization. It preserves case and punctuation. New nodes do not store separate five-question fields. Request keys, confidence, source, and embedding model do not change this match. Reuse keeps the saved node ID and vector; it adds the current source once per node per event. Reuse fills an empty `fact_date` with a known date. It rejects a different known date. Different request keys with the same content return the same saved node ID. Each request key must still be unique.
 
 Results include `fact_ids`, `created`, `reused`, and `skipped_self_links`. A link that resolves to the same node at both ends is skipped. Exact existing links are reused; reverse copies of the same link type reject the whole request. `UPDATES` removes the target's active duplicate key when it supersedes that target. Deleted or superseded facts are not reused as active facts.
 
@@ -124,6 +166,35 @@ Use `link_nodes` only for newly discovered relationships between nodes already s
 `link_nodes` validates both nodes and commits the full link batch, any `UPDATES` target state, and a `LinkEvent` replay marker in one transaction. It creates no memories or vectors. The same event ID returns duplicate status and does not recreate deleted links. An exact existing link is reused without changing its earlier evidence; a reverse copy of the same type is rejected. Return values include `link_ids`, `created`, and `reused` for a successful new event. Empty batches, self-links, and repeated pairs in one request are rejected. Use one event ID for the complete batch and keep it for retries. Report an unknown commit result accurately.
 
 `find` returns both incoming and outgoing links with `from_node_id` and `to_node_id`, preserving their actual direction. Following a link from either side does not create a second stored link.
+
+## Insert a fact between linked facts
+
+Use `insert_node` when one exact directed link must be replaced by two links through a new fact. Compare `fact_date` values first. Choose a supported relation type for each new link; do not assume that the old type applies to both.
+
+```json
+{
+  "fact": {
+    "fact_key": "inserted",
+    "fact": "Mira Chen moved to Pune on 8 September 2022.",
+    "confidence": 0.9,
+    "fact_date": "2022-09-08"
+  },
+  "from_node_id": "saved-earlier-node-id",
+  "to_node_id": "saved-later-node-id",
+  "old_relation_type": "UPDATES",
+  "from_relation_type": "UPDATES",
+  "from_evidence": "The dated source supports the earlier state.",
+  "to_relation_type": "UPDATES",
+  "to_evidence": "The later state follows the inserted state.",
+  "source": {
+    "harness": "example",
+    "conversation_id": "example-chat"
+  },
+  "event_id": "example-message:insert"
+}
+```
+
+The command replaces only `from_node_id` → `to_node_id` with the stated old type. It saves or reuses the fact, source, both chosen links, old-link removal, and capture marker in one transaction. It requires exactly one matching old link. All link types use the same allowed-type checks. Evidence must support each new relation. The command does not sort dates or infer links. If either new link is `UPDATES`, its target becomes superseded. Removing the old `UPDATES` link does not reactivate its target. If a save result is unknown, retry the same event ID.
 
 ## Error results
 

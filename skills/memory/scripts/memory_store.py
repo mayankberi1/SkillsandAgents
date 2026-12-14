@@ -12,7 +12,7 @@ import re
 import unicodedata
 import uuid
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from memory_common import MemoryError, write_json
@@ -32,6 +32,7 @@ class FactInput:
     fact_key: str
     fact: str
     confidence: float = 0.5
+    fact_date: str = ""
 
 
 @dataclass
@@ -91,6 +92,22 @@ def validate_fact(fact: FactInput) -> None:
                 )
         else:
             check_text(value, required=key in {"fact_key", "fact"}, limit=2000)
+    validate_fact_date(fact.fact_date)
+
+
+def validate_fact_date(value: str) -> None:
+    check_text(value, limit=40)
+    if not value:
+        return
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        try:
+            datetime.fromisoformat(value)
+        except ValueError as exc:
+            raise StoreError(
+                "invalid_input: fact_date must be an ISO 8601 date, date-time, or empty text."
+            ) from exc
 
 
 def _fact_identity(values: dict) -> str:
@@ -98,6 +115,64 @@ def _fact_identity(values: dict) -> str:
 
     text = " ".join(unicodedata.normalize("NFC", fact_text(values)).split())
     return "v2:" + hashlib.sha256(text.encode()).hexdigest()
+
+
+def _merge_fact_date(saved: str, proposed: str) -> str:
+    if saved and proposed and saved != proposed:
+        raise StoreError(
+            "fact_date_conflict: the saved fact has a different event date."
+        )
+    return saved or proposed
+
+
+def _resolve_fact(tx, fact, vector, prop, known, known_dates):
+    from embedding_client import fact_text
+
+    values = asdict(fact)
+    key = _fact_identity(values)
+    node_id = known.get(key)
+    created = False
+    if node_id:
+        fact_date = _merge_fact_date(known_dates[key], fact.fact_date)
+        if fact_date != known_dates[key]:
+            tx.run(
+                "MATCH (n:Memory {node_id: $id}) SET n.fact_date = $fact_date",
+                id=node_id,
+                fact_date=fact_date,
+            ).consume()
+    else:
+        match = tx.run(
+            "MATCH (n:Memory {dedup_key: $key}) WHERE n.status = 'active' "
+            "RETURN n.node_id AS node_id, coalesce(n.fact_date, '') AS fact_date, "
+            "n.fact_date IS NULL AS missing_date",
+            key=key,
+        ).single()
+        if match:
+            node_id = match["node_id"]
+            fact_date = _merge_fact_date(match["fact_date"], fact.fact_date)
+            if fact_date != match["fact_date"] or match["missing_date"]:
+                tx.run(
+                    "MATCH (n:Memory {node_id: $id}) SET n.fact_date = $fact_date",
+                    id=node_id,
+                    fact_date=fact_date,
+                ).consume()
+        else:
+            node_id = str(uuid.uuid4())
+            values["fact"] = fact_text(values)
+            values.pop("fact_key")
+            values.update(
+                node_id=node_id,
+                created_on=_now(),
+                status="active",
+                dedup_key=key,
+            )
+            values[prop] = vector
+            tx.run("CREATE (n:Memory) SET n = $values", values=values).consume()
+            fact_date = fact.fact_date
+            created = True
+        known[key] = node_id
+        known_dates[key] = fact_date
+    return node_id, created
 
 
 def validate_relations(relations: list[RelationInput], fact_keys: set[str]) -> None:
@@ -166,6 +241,36 @@ def validate_capture(facts, relations, source, event_id) -> None:
             raise StoreError(
                 "invalid_input: event_time needs a date, time, and time zone."
             ) from exc
+
+
+def validate_insert_node(
+    fact,
+    from_node_id: str,
+    to_node_id: str,
+    old_relation_type: str,
+    from_relation_type: str,
+    from_evidence: str,
+    to_relation_type: str,
+    to_evidence: str,
+    source,
+    event_id: str,
+) -> None:
+    validate_capture([fact], [], source, event_id)
+    for node_id in (from_node_id, to_node_id):
+        check_text(node_id, required=True)
+    if from_node_id == to_node_id:
+        raise StoreError("invalid_relation: the old link cannot be a self link.")
+    if any(
+        relation_type not in LINK_TYPES
+        for relation_type in (
+            old_relation_type,
+            from_relation_type,
+            to_relation_type,
+        )
+    ):
+        raise StoreError("invalid_relation: unknown fact-link type.")
+    check_text(from_evidence)
+    check_text(to_evidence)
 
 
 def validate_search_options(graph_depth, min_score) -> None:
@@ -269,6 +374,7 @@ def _node_results(rows, generation: str) -> list[dict]:
                     for key, value in stored.items()
                     if not key.startswith("vector_")
                 },
+                "fact_date": stored.get("fact_date", ""),
                 "fact": fact_text(stored),
                 "vector": stored.get(vector_property(generation)),
                 "score": row["score"],
@@ -373,7 +479,6 @@ class MemoryStore:
         from embedding_client import (
             TEMPLATE_VERSION,
             _check_vector,
-            fact_text,
         )
 
         if profile.get("template_version") != TEMPLATE_VERSION:
@@ -439,38 +544,20 @@ class MemoryStore:
             ).consume()
             ids = {}
             known = {}
+            known_dates = {}
             sourced = set()
             created = 0
             skipped_self_links = 0
             for fact in facts:
-                values = asdict(fact)
-                key = _fact_identity(values)
-                node_id = known.get(key)
-                if not node_id:
-                    match = tx.run(
-                        "MATCH (n:Memory {dedup_key: $key}) WHERE n.status = 'active' "
-                        "RETURN n.node_id AS node_id",
-                        key=key,
-                    ).single()
-                    if match:
-                        node_id = match["node_id"]
-                    else:
-                        node_id = str(uuid.uuid4())
-                        values["fact"] = fact_text(values)
-                        for name in ("fact_key",):
-                            values.pop(name)
-                        values.update(
-                            node_id=node_id,
-                            created_on=_now(),
-                            status="active",
-                            dedup_key=key,
-                        )
-                        values[prop] = vectors[fact.fact_key]
-                        tx.run(
-                            "CREATE (n:Memory) SET n = $values", values=values
-                        ).consume()
-                        created += 1
-                    known[key] = node_id
+                node_id, was_created = _resolve_fact(
+                    tx,
+                    fact,
+                    vectors[fact.fact_key],
+                    prop,
+                    known,
+                    known_dates,
+                )
+                created += int(was_created)
                 ids[fact.fact_key] = node_id
                 if node_id in sourced:
                     continue
@@ -525,6 +612,185 @@ class MemoryStore:
 
         with self._session() as session:
             return session.execute_write(save)
+
+    def insert_node(
+        self,
+        fact,
+        from_node_id: str,
+        to_node_id: str,
+        old_relation_type: str,
+        from_relation_type: str,
+        from_evidence: str,
+        to_relation_type: str,
+        to_evidence: str,
+        source,
+        event_id: str,
+        vector: list[float],
+        profile: dict,
+    ) -> dict:
+        validate_insert_node(
+            fact,
+            from_node_id,
+            to_node_id,
+            old_relation_type,
+            from_relation_type,
+            from_evidence,
+            to_relation_type,
+            to_evidence,
+            source,
+            event_id,
+        )
+        from embedding_client import TEMPLATE_VERSION, _check_vector
+
+        if profile.get("template_version") != TEMPLATE_VERSION:
+            raise StoreError(
+                "reembed_required: rebuild embeddings before saving fact-text records."
+            )
+        vector = _check_vector(vector)
+        if len(vector) != profile.get("size"):
+            raise StoreError("invalid_vector: vector size does not match the profile.")
+        prop = vector_property(profile["generation"])
+
+        def insert(tx):
+            state = _lock(tx)
+            previous = tx.run(
+                "MATCH (e:CaptureEvent {harness: $harness, event_id: $event_id}) "
+                "RETURN e.fact_ids AS fact_ids",
+                harness=source.harness,
+                event_id=event_id,
+            ).single()
+            if previous:
+                return {"status": "duplicate", "fact_ids": {}}
+            if (
+                state.get("active_generation", profile["generation"])
+                != profile["generation"]
+            ):
+                raise StoreError(
+                    "profile_changed: retry with the active embedding model."
+                )
+            stored_profile = tx.run(
+                "MATCH (g:EmbeddingGeneration {generation: $generation}) "
+                "RETURN properties(g) AS profile",
+                generation=profile["generation"],
+            ).single()
+            if stored_profile and any(
+                stored_profile["profile"].get(key) != profile.get(key)
+                for key in (
+                    "base_url",
+                    "model",
+                    "size",
+                    "template_version",
+                    "api_key_ref",
+                )
+            ):
+                raise StoreError(
+                    "profile_changed: embedding metadata differs; rebuild before saving."
+                )
+            tx.run(
+                "MERGE (g:EmbeddingGeneration {generation: $generation}) SET g += $profile",
+                generation=profile["generation"],
+                profile=profile,
+            ).consume()
+            old_links = list(
+                tx.run(
+                    f"MATCH (a:Memory {{node_id: $from_id}})-[r:{old_relation_type}]->"
+                    "(b:Memory {node_id: $to_id}) "
+                    "WHERE a.status IN ['active', 'superseded'] "
+                    "AND b.status IN ['active', 'superseded'] "
+                    "RETURN r.link_id AS link_id LIMIT 2",
+                    from_id=from_node_id,
+                    to_id=to_node_id,
+                )
+            )
+            if len(old_links) != 1 or not old_links[0]["link_id"]:
+                raise StoreError(
+                    "invalid_relation: the exact directed link is missing or ambiguous."
+                )
+            old_link_id = old_links[0]["link_id"]
+            known = {}
+            known_dates = {}
+            node_id, created = _resolve_fact(tx, fact, vector, prop, known, known_dates)
+            if node_id in {from_node_id, to_node_id}:
+                raise StoreError("invalid_relation: inserted fact matches an endpoint.")
+            source_values = asdict(source)
+            source_values.update(
+                source_ref=str(uuid.uuid4()),
+                created_on=_now(),
+                availability="available",
+            )
+            source_result = tx.run(
+                "MATCH (n:Memory {node_id: $id}) CREATE (s:SourceRef) "
+                "SET s = $source, s.memory_node_id = n.node_id "
+                "RETURN s.source_ref AS source_ref",
+                id=node_id,
+                source=source_values,
+            ).single()
+            if not source_result:
+                raise StoreError("invalid_relation: the inserted fact is unavailable.")
+            first_id, first_created = _save_relation(
+                tx,
+                from_node_id,
+                node_id,
+                from_relation_type,
+                from_evidence,
+            )
+            second_id, second_created = _save_relation(
+                tx,
+                node_id,
+                to_node_id,
+                to_relation_type,
+                to_evidence,
+            )
+            removed = tx.run(
+                f"MATCH (a:Memory {{node_id: $from_id}})-[r:{old_relation_type}]->"
+                "(b:Memory {node_id: $to_id}) WHERE r.link_id = $link_id "
+                "DELETE r RETURN count(*) AS removed",
+                from_id=from_node_id,
+                to_id=to_node_id,
+                link_id=old_link_id,
+            ).single()
+            if not removed or removed["removed"] != 1:
+                raise StoreError("invalid_relation: the selected link changed.")
+            fact_ids = {fact.fact_key: node_id}
+            tx.run(
+                "CREATE (e:CaptureEvent {harness: $harness, event_id: $event_id, "
+                "fact_key: $fact_key, fact_node_id: $node_id, status: 'saved', "
+                "created_on: $created})",
+                harness=source.harness,
+                event_id=event_id,
+                fact_key=fact.fact_key,
+                node_id=node_id,
+                created=_now(),
+            ).consume()
+            tx.run(
+                "MATCH (s:MemoryState {id: 'memory'}) SET s.active_generation = $generation",
+                generation=profile["generation"],
+            ).consume()
+            return {
+                "status": "saved",
+                "fact_ids": fact_ids,
+                "created": int(created),
+                "reused": int(not created),
+                "removed_link_id": old_link_id,
+                "link_ids": [first_id, second_id],
+                "created_links": int(first_created) + int(second_created),
+            }
+
+        with self._session() as session:
+            return session.execute_write(insert)
+
+    def backfill_fact_dates(self) -> dict:
+        def backfill(tx):
+            _lock(tx)
+            row = tx.run(
+                "MATCH (n:Memory) WHERE n.status IN ['active', 'superseded'] "
+                "AND n.fact_date IS NULL SET n.fact_date = '' "
+                "RETURN count(n) AS updated"
+            ).single()
+            return {"status": "updated", "updated": row["updated"]}
+
+        with self._session() as session:
+            return session.execute_write(backfill)
 
     def link_nodes(
         self, relations: list[ExistingRelationInput], harness: str, event_id: str
@@ -814,5 +1080,7 @@ class MemoryStore:
 
         with self._session() as session:
             result = session.execute_read(read)
+        for node in result["nodes"]:
+            node.setdefault("fact_date", "")
         write_json(Path(destination), result, overwrite=overwrite)
         return len(result["nodes"])

@@ -35,6 +35,102 @@ SOURCE = graph.SourceInput("test", "chat")
 FACT = graph.FactInput("f1", "The project uses a graph.")
 
 
+@pytest.mark.parametrize(
+    "fact_date",
+    [
+        "",
+        "2024-02-29",
+        "2024-02-29T12:30:00",
+        "2024-02-29T12:30:00+11:00",
+        "2024-02-29T01:30:00Z",
+    ],
+)
+def test_valid_fact_dates(fact_date):
+    graph.validate_fact(graph.FactInput("f1", "A dated fact.", fact_date=fact_date))
+
+
+@pytest.mark.parametrize("fact_date", [None, "tomorrow", "2023-02-29", "2024-13-01"])
+def test_invalid_fact_dates_fail_validation(fact_date):
+    with pytest.raises(common.MemoryError, match="invalid_input"):
+        graph.validate_fact(graph.FactInput("f1", "A dated fact.", fact_date=fact_date))
+
+
+def test_parser_registers_insert_and_backfill_commands():
+    commands = memory.build_parser()._subparsers._group_actions[0].choices
+    assert commands["insert_node"].get_default("func") == memory.cmd_insert_node
+    assert commands["backfill_fact_dates"].get_default("func") == (
+        memory.cmd_backfill_fact_dates
+    )
+
+
+def test_insert_command_rejects_bad_link_type_before_embedding(monkeypatch):
+    payload = {
+        "fact": {
+            "fact_key": "inserted",
+            "fact": "The project opened on 2024-05-03.",
+            "fact_date": "2024-05-03",
+        },
+        "from_node_id": "earlier",
+        "to_node_id": "later",
+        "old_relation_type": "UPDATES",
+        "from_relation_type": "RELATED_TO",
+        "to_relation_type": "EXTENDS",
+        "source": graph.asdict(SOURCE),
+        "event_id": "insert-event",
+    }
+    monkeypatch.setattr(memory.sys, "stdin", io.StringIO(json.dumps(payload)))
+    embed = Mock()
+    monkeypatch.setattr(memory, "_embed", embed)
+    with pytest.raises(common.MemoryError, match="unknown fact-link type"):
+        memory.cmd_insert_node(SimpleNamespace(input=None))
+    embed.assert_not_called()
+
+
+def test_insert_command_passes_validated_fact_and_vector(monkeypatch):
+    payload = {
+        "fact": {
+            "fact_key": "inserted",
+            "fact": "The project opened on 2024-05-03.",
+            "fact_date": "2024-05-03",
+        },
+        "from_node_id": "earlier",
+        "to_node_id": "later",
+        "old_relation_type": "UPDATES",
+        "from_relation_type": "EXTENDS",
+        "from_evidence": "First link evidence.",
+        "to_relation_type": "UPDATES",
+        "to_evidence": "Second link evidence.",
+        "source": graph.asdict(SOURCE),
+        "event_id": "insert-event",
+    }
+    monkeypatch.setattr(memory.sys, "stdin", io.StringIO(json.dumps(payload)))
+    monkeypatch.setattr(memory, "load_config", dict)
+    monkeypatch.setattr(memory, "_driver", lambda: object())
+    monkeypatch.setattr(memory, "_embed", lambda texts, profile: [[1, 0]])
+    store = Mock()
+    store.profile.return_value = PROFILE.copy()
+    store.insert_node.return_value = {"status": "saved"}
+    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
+    assert memory.cmd_insert_node(SimpleNamespace(input=None)) == {"status": "saved"}
+    call = store.insert_node.call_args.kwargs
+    assert call["fact"].fact_date == "2024-05-03"
+    assert call["vector"] == [1, 0]
+    store.close.assert_called_once()
+
+
+def test_backfill_command_calls_store_without_embedding(monkeypatch):
+    store = Mock()
+    store.backfill_fact_dates.return_value = {"status": "updated", "updated": 1}
+    monkeypatch.setattr(memory, "_driver", lambda: object())
+    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
+    assert memory.cmd_backfill_fact_dates(SimpleNamespace()) == {
+        "status": "updated",
+        "updated": 1,
+    }
+    store.ensure_schema.assert_called_once()
+    store.close.assert_called_once()
+
+
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     def denied(*args, **kwargs):
@@ -186,6 +282,8 @@ class Session:
                 pending.append((query, params))
                 if driver.fail_at == len(pending):
                     raise RuntimeError("injected failure")
+                if "r.link_id = $link_id" in query and "AS removed" in query:
+                    return Result([{"removed": driver.insert_removed_count}])
                 if "AS removed" in query:
                     return Result([{"removed": driver.removed_count}])
                 if "AS state" in query:
@@ -198,6 +296,12 @@ class Session:
                         if driver.link_duplicate
                         else Result()
                     )
+                if "RETURN r.link_id AS link_id LIMIT 2" in query:
+                    return Result(driver.old_links)
+                if "RETURN s.source_ref AS source_ref" in query:
+                    return Result([{"source_ref": "source"}])
+                if "AS updated" in query:
+                    return Result([{"updated": driver.updated_dates}])
                 if "startNode(r).node_id AS from_node_id" in query:
                     return Result(
                         driver.existing_links
@@ -213,9 +317,20 @@ class Session:
                     )
                 if "CREATE (a)-[r:" in query:
                     new_links.append(params)
-                if "RETURN n.node_id AS node_id" in query:
+                if "RETURN n.node_id AS node_id, coalesce(n.fact_date" in query:
                     return (
-                        Result([{"node_id": driver.dedup_nodes[params["key"]]}])
+                        Result(
+                            [
+                                {
+                                    "node_id": driver.dedup_nodes[params["key"]],
+                                    "fact_date": driver.dedup_dates.get(
+                                        params["key"], ""
+                                    ),
+                                    "missing_date": params["key"]
+                                    in driver.missing_dates,
+                                }
+                            ]
+                        )
                         if params["key"] in driver.dedup_nodes
                         else Result()
                     )
@@ -269,6 +384,11 @@ class Driver:
         link_duplicate=False,
         existing_links=None,
         dedup_nodes=None,
+        dedup_dates=None,
+        missing_dates=None,
+        old_links=None,
+        insert_removed_count=1,
+        updated_dates=0,
         legacy_nodes=None,
         removed_count=0,
     ):
@@ -280,6 +400,11 @@ class Driver:
         self.link_duplicate = link_duplicate
         self.existing_links = existing_links or []
         self.dedup_nodes = dedup_nodes or {}
+        self.dedup_dates = dedup_dates or {}
+        self.missing_dates = missing_dates or set()
+        self.old_links = old_links or []
+        self.insert_removed_count = insert_removed_count
+        self.updated_dates = updated_dates
         self.legacy_nodes = legacy_nodes or []
         self.removed_count = removed_count
         self.committed = []
@@ -293,6 +418,175 @@ def save(driver, relations=None):
     return graph.MemoryStore(driver).save_nodes(
         [FACT], relations or [], SOURCE, "e", {"f1": [1, 0]}, PROFILE
     )
+
+
+def insert_node(
+    driver,
+    *,
+    old_type="UPDATES",
+    from_type="EXTENDS",
+    to_type="SUPPORTS",
+    fact=None,
+):
+    fact = fact or graph.FactInput(
+        "inserted", "The project moved to Pune on 2022-09-08.", fact_date="2022-09-08"
+    )
+    return graph.MemoryStore(driver).insert_node(
+        fact=fact,
+        from_node_id="earlier",
+        to_node_id="later",
+        old_relation_type=old_type,
+        from_relation_type=from_type,
+        from_evidence="The first link has support.",
+        to_relation_type=to_type,
+        to_evidence="The second link has support.",
+        source=SOURCE,
+        event_id="insert-event",
+        vector=[1, 0],
+        profile=PROFILE,
+    )
+
+
+def test_save_stores_fact_date_on_new_fact():
+    dated = graph.FactInput(
+        "f1", "The project opened on 2024-05-03.", fact_date="2024-05-03"
+    )
+    driver = Driver()
+    graph.MemoryStore(driver).save_nodes(
+        [dated], [], SOURCE, "e", {"f1": [1, 0]}, PROFILE
+    )
+    assert memory_creates(driver)[0]["fact_date"] == "2024-05-03"
+
+
+def test_save_fills_unknown_date_on_reused_legacy_fact():
+    key = graph._fact_identity(fact_values())
+    driver = Driver(
+        dedup_nodes={key: "existing"},
+        missing_dates={key},
+    )
+    dated = copy.copy(FACT)
+    dated.fact_date = "2024-05-03"
+    result = graph.MemoryStore(driver).save_nodes(
+        [dated], [], SOURCE, "e", {"f1": [1, 0]}, PROFILE
+    )
+    assert result["fact_ids"]["f1"] == "existing"
+    assert any(
+        "SET n.fact_date = $fact_date" in query and params["fact_date"] == "2024-05-03"
+        for query, params in driver.committed
+    )
+
+
+def test_save_rejects_conflicting_known_fact_dates():
+    key = graph._fact_identity(fact_values())
+    driver = Driver(dedup_nodes={key: "existing"}, dedup_dates={key: "2023-01-01"})
+    dated = copy.copy(FACT)
+    dated.fact_date = "2024-01-01"
+    with pytest.raises(common.MemoryError, match="fact_date_conflict"):
+        graph.MemoryStore(driver).save_nodes(
+            [dated], [], SOURCE, "e", {"f1": [1, 0]}, PROFILE
+        )
+    assert driver.committed == []
+
+
+def test_old_results_include_empty_fact_date():
+    result = graph._node_results(
+        [
+            {
+                "node": {"node_id": "old", "fact": "An old fact."},
+                "score": 0.9,
+                "sources": [],
+                "relations": [],
+            }
+        ],
+        GEN,
+    )
+    assert result[0]["fact_date"] == ""
+
+
+def test_backfill_only_sets_missing_dates_on_current_facts():
+    driver = Driver(updated_dates=3)
+    result = graph.MemoryStore(driver).backfill_fact_dates()
+    assert result == {"status": "updated", "updated": 3}
+    query = driver.committed[-1][0]
+    assert "n.status IN ['active', 'superseded']" in query
+    assert "n.fact_date IS NULL SET n.fact_date = ''" in query
+
+
+@pytest.mark.parametrize("old_type", sorted(graph.LINK_TYPES))
+def test_insert_accepts_each_old_link_type(old_type):
+    driver = Driver(old_links=[{"link_id": "old-link"}])
+    result = insert_node(driver, old_type=old_type)
+    assert result["status"] == "saved"
+    assert result["removed_link_id"] == "old-link"
+
+
+@pytest.mark.parametrize("from_type", sorted(graph.LINK_TYPES))
+@pytest.mark.parametrize("to_type", sorted(graph.LINK_TYPES))
+def test_insert_accepts_each_pair_of_replacement_types(from_type, to_type):
+    driver = Driver(old_links=[{"link_id": "old-link"}])
+    insert_node(driver, from_type=from_type, to_type=to_type)
+    links = [params for query, params in driver.committed if "CREATE (a)-[r:" in query]
+    assert [link["updates"] for link in links] == [
+        from_type == "UPDATES",
+        to_type == "UPDATES",
+    ]
+
+
+def test_insert_replaces_only_the_exact_directed_link():
+    driver = Driver(old_links=[{"link_id": "old-link"}])
+    result = insert_node(driver, old_type="CONTRADICTS")
+    removal = next(
+        (query, params)
+        for query, params in driver.committed
+        if "WHERE r.link_id = $link_id" in query
+    )
+    assert "-[r:CONTRADICTS]->" in removal[0]
+    assert removal[1] == {
+        "from_id": "earlier",
+        "to_id": "later",
+        "link_id": "old-link",
+    }
+    assert result["created_links"] == 2
+    assert len(result["link_ids"]) == 2
+
+
+def test_insert_rejects_missing_old_link_without_writes():
+    driver = Driver()
+    with pytest.raises(common.MemoryError, match="exact directed link"):
+        insert_node(driver)
+    assert driver.committed == []
+
+
+def test_insert_rejects_reused_endpoint_fact_without_writes():
+    fact = graph.FactInput(
+        "inserted", "The project moved to Pune on 2022-09-08.", fact_date="2022-09-08"
+    )
+    key = graph._fact_identity(graph.asdict(fact))
+    driver = Driver(
+        old_links=[{"link_id": "old-link"}],
+        dedup_nodes={key: "earlier"},
+        dedup_dates={key: "2022-09-08"},
+    )
+    with pytest.raises(common.MemoryError, match="matches an endpoint"):
+        insert_node(driver, fact=fact)
+    assert driver.committed == []
+
+
+def test_insert_event_replay_does_not_restore_links():
+    driver = Driver(duplicate=True)
+    assert insert_node(driver) == {"status": "duplicate", "fact_ids": {}}
+    assert not any("DELETE r" in query for query, _ in driver.committed)
+    assert not any("CREATE (a)-[r:" in query for query, _ in driver.committed)
+
+
+def test_insert_transaction_rolls_back_every_write():
+    complete = Driver(old_links=[{"link_id": "old-link"}])
+    insert_node(complete)
+    for fail_at in range(1, len(complete.committed) + 1):
+        driver = Driver(fail_at=fail_at, old_links=[{"link_id": "old-link"}])
+        with pytest.raises(RuntimeError, match="injected failure"):
+            insert_node(driver)
+        assert driver.committed == []
 
 
 def test_save_uses_one_write_transaction():
@@ -771,17 +1065,20 @@ def test_rebuild_keeps_all_old_generation_properties():
     assert "SET n.vector =" not in writes
 
 
-def test_safe_error_on_unknown_commit_result(monkeypatch, capsys):
+@pytest.mark.parametrize("operation", ["save_nodes", "insert_node"])
+def test_safe_error_on_unknown_commit_result(monkeypatch, capsys, operation):
     def lost_ack(args):
         raise RuntimeError("private connection detail")
 
     parser = Mock()
-    parser.parse_args.return_value = SimpleNamespace(func=lost_ack)
+    parser.parse_args.return_value = SimpleNamespace(func=lost_ack, command=operation)
     monkeypatch.setattr(memory, "build_parser", lambda: parser)
-    assert memory.main(["save_nodes"]) == 1
+    assert memory.main([operation]) == 1
     error = json.loads(capsys.readouterr().err)
     assert "no success confirmed" in error["error"]
     assert "private connection detail" not in error["error"]
+    if operation == "insert_node":
+        assert "same event ID" in error["next_step"]
 
 
 def test_export_failure_does_not_create_partial_destination(monkeypatch, tmp_path):
@@ -1297,9 +1594,18 @@ def test_export_keeps_link_replay_markers(tmp_path):
         lambda callback: callback(tx)
     )
     destination = tmp_path / "export.json"
+    tx.run.side_effect = lambda query, **kwargs: (
+        Result([{"item": {"node_id": "old", "fact": "Old fact."}}])
+        if "properties(n) AS item" in query
+        else Result([{"item": {"event_id": "later-event"}}])
+        if "LinkEvent" in query
+        else Result()
+    )
     graph.MemoryStore(driver).export(str(destination))
-    assert json.loads(destination.read_text())["link_markers"] == [
-        {"event_id": "later-event"}
+    exported = json.loads(destination.read_text())
+    assert exported["link_markers"] == [{"event_id": "later-event"}]
+    assert exported["nodes"] == [
+        {"node_id": "old", "fact": "Old fact.", "fact_date": ""}
     ]
 
 

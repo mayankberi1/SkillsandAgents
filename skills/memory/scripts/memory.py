@@ -38,6 +38,7 @@ from memory_store import (
     check_text,
     validate_capture,
     validate_existing_relations,
+    validate_insert_node,
     validate_search_options,
 )
 
@@ -204,6 +205,67 @@ def cmd_link_nodes(args) -> dict:
         store.close()
 
 
+def cmd_insert_node(args) -> dict:
+    fields = {
+        "fact",
+        "from_node_id",
+        "to_node_id",
+        "old_relation_type",
+        "from_relation_type",
+        "from_evidence",
+        "to_relation_type",
+        "to_evidence",
+        "source",
+        "event_id",
+    }
+    payload = _payload(args, fields)
+    fact = _records(FactInput, [payload.get("fact", {})])[0]
+    source = _records(SourceInput, [payload.get("source", {})])[0]
+    values = {
+        "fact": fact,
+        "from_node_id": payload.get("from_node_id", ""),
+        "to_node_id": payload.get("to_node_id", ""),
+        "old_relation_type": payload.get("old_relation_type", ""),
+        "from_relation_type": payload.get("from_relation_type", ""),
+        "from_evidence": payload.get("from_evidence", ""),
+        "to_relation_type": payload.get("to_relation_type", ""),
+        "to_evidence": payload.get("to_evidence", ""),
+        "source": source,
+        "event_id": payload.get("event_id", ""),
+    }
+    validate_insert_node(**values)
+    config = load_config()
+    store = MemoryStore(_driver())
+    try:
+        profile = store.profile(
+            config.get("embedding"), pending=config.get("pending_embedding")
+        )
+        if profile.get("template_version") != embedding_client.TEMPLATE_VERSION:
+            raise MemoryError(
+                "reembed_required: run reembed before saving fact-text records."
+            )
+        vector = _embed([embedding_client.fact_text(asdict(fact))], profile)[0]
+        profile["size"] = len(vector)
+        store.ensure_schema()
+        store.ensure_vector_index(profile["generation"], profile["size"])
+        return store.insert_node(
+            **values,
+            vector=vector,
+            profile=profile,
+        )
+    finally:
+        store.close()
+
+
+def cmd_backfill_fact_dates(args) -> dict:
+    store = MemoryStore(_driver())
+    try:
+        store.ensure_schema()
+        return store.backfill_fact_dates()
+    finally:
+        store.close()
+
+
 def cmd_find(args) -> dict:
     check_text(args.query, required=True)
     validate_search_options(
@@ -350,6 +412,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("link_nodes")
     p.add_argument("--input", help="JSON file; defaults to standard input.")
     p.set_defaults(func=cmd_link_nodes)
+    p = sub.add_parser("insert_node")
+    p.add_argument("--input", help="JSON file; defaults to standard input.")
+    p.set_defaults(func=cmd_insert_node)
+    sub.add_parser("backfill_fact_dates").set_defaults(func=cmd_backfill_fact_dates)
     p = sub.add_parser("find")
     p.add_argument("--query", required=True)
     p.add_argument("--limit", type=int, default=10)
@@ -413,6 +479,10 @@ def main(argv: list[str]) -> int:
             operation,
             safe=isinstance(exc, (MemoryError, embedding_client.EmbeddingError)),
         )
+        if operation == "insert_node":
+            result["next_step"] += (
+                " If the commit result is unknown, retry with the same event ID."
+            )
         print(json.dumps(result), file=sys.stderr)
     return 1
 
