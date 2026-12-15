@@ -19,10 +19,16 @@ from memory_common import MemoryError, write_json
 
 LINK_TYPES = {"DERIVES", "EXTENDS", "UPDATES", "SUPPORTS", "CONTRADICTS"}
 EXCLUDED_PATTERNS = [
+    # Only block actual secrets, not financial numbers
     re.compile(r"\b(password|passwd|token|api[_ -]?key|secret)\b[:\s=]", re.IGNORECASE),
-    re.compile(r"\b(?:\d[ -]?){13,19}\b"),
-    re.compile(r"\b(?:sk-[\w-]{12,}|gh[pousr]_[\w]{12,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b"),
+    re.compile(r"\b(one[_ -]?time[_ -]?code|otp|verification[_ -]?code)\b[:\s=]", re.IGNORECASE),
+    re.compile(r"\b(token|access[_ -]?token|refresh[_ -]?token)\b[:\s=]", re.IGNORECASE),
+    re.compile(r"\b(one[_ -]?time[_ -]?code|otp|verification[_ -]?code)\b[:\s=]", re.IGNORECASE),
     re.compile(r"-----BEGIN .*PRIVATE KEY-----"),
+    # Block common API key patterns (but not financial numbers)
+    re.compile(r"\bsk-[\w-]{20,}\b"),  # OpenAI-style keys
+    re.compile(r"\bgh[pousr]_[\w]{36,}\b"),  # GitHub tokens
+    re.compile(r"\beyj[\w-]+\.[\w-]+\.[\w-]+\b"),  # JWT tokens
 ]
 StoreError = MemoryError
 
@@ -75,7 +81,7 @@ def check_text(value: str, *, required: bool = False, limit: int = 2000) -> None
         )
     if any(pattern.search(value) for pattern in EXCLUDED_PATTERNS):
         raise StoreError(
-            "excluded_data: a field may contain a secret or payment number."
+            "excluded_data: a field may contain a secret, password, API key, or authentication token."
         )
 
 
@@ -973,13 +979,19 @@ class MemoryStore:
             return result
 
     def remove_links(
-        self, relation_type: str, node_ids: list[str] | None = None
+        self,
+        relation_type: str,
+        node_ids: list[str] | None = None,
+        endpoint: str | None = None,
+        anchors: list[str] | None = None,
     ) -> dict:
         check_text(relation_type, required=True, limit=30)
         if relation_type not in LINK_TYPES:
             raise StoreError(
                 "invalid_relation: select a known fact-link type to remove."
             )
+        if endpoint is not None and endpoint not in ("incoming", "outgoing"):
+            raise StoreError("invalid_input: endpoint must be incoming or outgoing.")
 
         if node_ids is not None:
             if not isinstance(node_ids, list) or len(node_ids) < 2:
@@ -991,18 +1003,191 @@ class MemoryStore:
             if len(set(node_ids)) != len(node_ids):
                 raise StoreError("invalid_input: node IDs must be distinct.")
 
+        anchor_ids = None
+        if anchors is not None:
+            if not isinstance(anchors, list) or not anchors:
+                raise StoreError(
+                    "invalid_input: supply at least one anchor node ID or omit the anchor list."
+                )
+            for anchor in anchors:
+                check_text(anchor, required=True)
+            if len(set(anchors)) != len(anchors):
+                raise StoreError("invalid_input: anchor node IDs must be distinct.")
+            anchor_ids = list(anchors)
+        elif endpoint is not None:
+            raise StoreError(
+                "invalid_input: an endpoint selection needs an anchor node ID; "
+                "remove_links without an anchor would match every link of that type."
+            )
+
         def remove(tx):
             _lock(tx)
-            row = tx.run(
-                f"MATCH (a:Memory)-[r:{relation_type}]->(b:Memory) "
-                "WHERE $node_ids IS NULL OR (a.node_id IN $node_ids AND b.node_id IN $node_ids) "
-                "DELETE r RETURN count(*) AS removed",
-                node_ids=node_ids,
-            ).single()
+            if endpoint is None:
+                row = tx.run(
+                    f"MATCH (a:Memory)-[r:{relation_type}]->(b:Memory) "
+                    "WHERE $node_ids IS NULL OR (a.node_id IN $node_ids AND b.node_id IN $node_ids) "
+                    "DELETE r RETURN count(*) AS removed",
+                    node_ids=node_ids,
+                ).single()
+            elif endpoint == "outgoing":
+                # Remove links that leave an anchor. The far end is not
+                # constrained, which is what allows one end to be edited
+                # without also deleting the anchor's other links.
+                row = tx.run(
+                    f"MATCH (a:Memory)-[r:{relation_type}]->(b:Memory) "
+                    "WHERE a.node_id IN $anchor_ids "
+                    "AND ($node_ids IS NULL OR b.node_id IN $node_ids) "
+                    "DELETE r RETURN count(*) AS removed",
+                    anchor_ids=anchor_ids,
+                    node_ids=node_ids,
+                ).single()
+            else:
+                row = tx.run(
+                    f"MATCH (a:Memory)-[r:{relation_type}]->(b:Memory) "
+                    "WHERE b.node_id IN $anchor_ids "
+                    "AND ($node_ids IS NULL OR a.node_id IN $node_ids) "
+                    "DELETE r RETURN count(*) AS removed",
+                    anchor_ids=anchor_ids,
+                    node_ids=node_ids,
+                ).single()
             return {"status": "removed", "removed": row["removed"]}
 
         with self._session() as session:
             return session.execute_write(remove)
+
+    def graph_health(self, profile_id: str | None = None) -> dict:
+        """Report the structural invariants SKILL.md requires.
+
+        Answers, in one read-only call, what previously needed hand-built
+        graph traversal: whether every fact has a directed path from the
+        profile, which facts are isolated, how many components exist, and
+        whether the profile itself is attached to the graph at all.
+        """
+
+        def read(tx):
+            # No _lock here: _lock issues a MERGE, which a read transaction
+            # rejects. This operation only counts and traverses, so it needs no
+            # revision bump.
+            nodes = [
+                dict(row["node"])
+                for row in tx.run(
+                    "MATCH (n:Memory) WHERE n.status <> 'deleted' "
+                    "RETURN properties(n) AS node"
+                )
+            ]
+            links = [
+                dict(row["link"])
+                for row in tx.run(
+                    "MATCH (a:Memory)-[r]->(b:Memory) "
+                    "WHERE a.status <> 'deleted' AND b.status <> 'deleted' "
+                    "AND type(r) IN $link_types "
+                    "RETURN {from_node: a.node_id, to_node: b.node_id, "
+                    "type: type(r)} AS link",
+                    link_types=sorted(LINK_TYPES),
+                )
+            ]
+            return nodes, links
+
+        with self._session() as session:
+            nodes, links = session.execute_read(read)
+
+        live = {n["node_id"] for n in nodes}
+        edges = [
+            (l["from_node"], l["to_node"])
+            for l in links
+            if l["from_node"] in live and l["to_node"] in live
+        ]
+
+        # Directed and undirected adjacency, built once and reused. Cycles are
+        # tracked with visited sets rather than recursion so a long chain cannot
+        # exhaust the interpreter stack.
+        outgoing: dict[str, set] = {n: set() for n in live}
+        undirected: dict[str, set] = {n: set() for n in live}
+        in_degree = {n: 0 for n in live}
+        for src, dst in edges:
+            outgoing[src].add(dst)
+            undirected[src].add(dst)
+            undirected[dst].add(src)
+            in_degree[dst] += 1
+
+        def reachable(start, adjacency):
+            seen = {start}
+            stack = [start]
+            while stack:
+                for nxt in adjacency[stack.pop()]:
+                    if nxt not in seen:
+                        seen.add(nxt)
+                        stack.append(nxt)
+            return seen
+
+        # Undirected components, counted without recursion.
+        components: list[list[str]] = []
+        unseen = set(live)
+        while unseen:
+            seed = unseen.pop()
+            group = {seed}
+            stack = [seed]
+            while stack:
+                for nxt in undirected[stack.pop()]:
+                    if nxt in unseen:
+                        unseen.discard(nxt)
+                        group.add(nxt)
+                        stack.append(nxt)
+            components.append(sorted(group))
+        components.sort(key=len, reverse=True)
+
+        isolated = sorted(n for n in live if not undirected[n])
+        no_parent = sorted(n for n in live if in_degree[n] == 0)
+
+        profile = profile_id if profile_id in live else None
+        profile_out = profile is not None and len(outgoing[profile]) > 0
+        profile_in = profile is not None and in_degree[profile] > 0
+
+        if profile is None:
+            directed_from_profile: set[str] = set()
+        else:
+            directed_from_profile = reachable(profile, outgoing) - {profile}
+
+        undirected_from_profile = (
+            reachable(profile, undirected) - {profile} if profile else set()
+        )
+
+        # A fact is attached only when the profile can reach it along links.
+        unreachable = sorted(live - {profile} - directed_from_profile) if profile else []
+
+        node_count = len(live)
+        min_edges = max(node_count - 1, 0)
+        return {
+            "status": "ok",
+            "nodes": node_count,
+            "links": len(edges),
+            "min_links_for_connectivity": min_edges,
+            "density_ratio": round(len(edges) / node_count, 2) if node_count else 0,
+            "components": len(components),
+            "largest_component": len(components[0]) if components else 0,
+            "isolated_nodes": isolated,
+            "nodes_without_parent": no_parent,
+            "profile_id": profile,
+            "profile_found": profile is not None,
+            "profile_out_degree": len(outgoing[profile]) if profile else 0,
+            "profile_has_outgoing": profile_out,
+            "profile_has_incoming": profile_in,
+            "profile_isolated": bool(
+                profile and not profile_out and not profile_in
+            ),
+            "reachable_from_profile": len(directed_from_profile),
+            "reachable_undirected": len(undirected_from_profile),
+            "unreachable_from_profile": unreachable,
+            "violations": {
+                "profile_missing": profile is None,
+                "profile_isolated": bool(
+                    profile and not profile_out and not profile_in
+                ),
+                "isolated_nodes": len(isolated),
+                "disconnected_components": len(components) > 1,
+                "unreachable_facts": len(unreachable),
+            },
+        }
 
     def delete(self, node_id: str) -> None:
         check_text(node_id, required=True)

@@ -60,6 +60,60 @@ Profile: "User profile: Mira Chen is an architect." [fact_date=""]
 
 Ren's one fact has two incoming `EXTENDS` links: one from Mira's profile and one from the marriage fact that introduces Alex. Keep one fact node; do not copy it for each parent. Each incoming link must be supported.
 
+## Narrative fact structure
+
+Build memory as a connected narrative that starts at the central profile and adds context through facts. Do not treat domains as isolated categories. Every fact except the profile must have a directed path to the profile, and each link must state a real relationship.
+
+Verify the result before reporting it. Run `graph_health --profile-id PROFILE_ID` and read `reachable_from_profile`, not `reachable_undirected`. A directed path is the only kind that satisfies the rule above; undirected reachability counts links traversed backwards and overstates coverage. Report both figures when they differ, and treat a nonzero `unreachable_from_profile` as unfinished work rather than a success.
+
+- Write each fact as one atomic, complete sentence in natural language. State the subject when needed so the fact remains clear on its own. Include dates when they are known and relevant. Do not infer missing details.
+- For events or changing states, include the known event date and time in the fact sentence when relevant. Use a clear date and time, including a timezone when known and useful. Do not guess missing dates, times, or timezones. If the time is unknown, record the known date only; if both are unknown, omit them.
+- Use `EXTENDS` when a fact adds context or a more specific detail to another fact. Link a first user topic to the profile, then link its details to the most specific relevant fact. A fact may have multiple parents when each link is supported.
+- Use `UPDATES` from the earlier fact to the newer fact when a time-based change replaces a current state, such as a job, location, school, or address. Order the timeline by when the events happened, not when the facts were saved. Preserve the earlier fact as history. Do not use `EXTENDS` to represent a change of state. When a newly learned fact is earlier than the current state, place it at the correct point in the existing update sequence; do not make it the latest state just because it was saved later.
+- Use `SUPPORTS` when a record or other evidence confirms a fact. Use `CONTRADICTS` when two facts conflict. Use `DERIVES` only when the relation is genuinely derivational. Create no link merely to make a graph look complete.
+- For current-state questions, follow an `EXTENDS` path from the profile and then follow `UPDATES` to the latest supported fact. For history, retain and follow the earlier facts and their update links.
+
+Before saving, check that facts read as a coherent progression, that known event dates and times place events in the correct timeline order, that changed states use correctly directed `UPDATES` links, and that all supported links known from the message are included in the same `save_nodes` call. Follow the validation and transaction rules below; this section does not change the command interface or allowed relation types.
+
+### Insert a late fact into a timeline
+
+Messages can report events in any order. The current commands do not sort facts by their dates or move existing links automatically. For a late fact, use this workflow:
+
+1. Search for the related facts and their links. Keep the returned node IDs and dates.
+2. Compare the event date with the existing `UPDATES` sequence. Do not use the message date or save date as the event date.
+3. If the order is clear, save the new fact with `save_nodes` and link it to its supported context. Use `link_nodes` for new links between already-saved nodes.
+4. Make the timeline run from earlier to later. If the new fact belongs between two states, the intended chain is earlier state → `UPDATES` → inserted state → `UPDATES` → later state.
+5. Before removing an existing direct update link between those surrounding states, check that the replacement links are correct and supported. Use `remove_links` only for the specific `UPDATES` link between those two nodes; then add the two replacement links. Do not remove unrelated links or treat removal and addition as one transaction: these are separate commands, so report partial completion if one succeeds and another fails.
+6. If dates do not establish a clear order, or the facts conflict, do not rewire the timeline. Keep the claims distinct, use `CONTRADICTS` when supported, and ask for clarification when needed.
+
+This workflow relies on model-guided date comparison and several commands; it is not an automatic atomic insert. For a timeline that must stay correct if a command fails midway, a future script feature should insert the fact and rewire the affected `UPDATES` links in one database transaction.
+
+### Fictional example: a connected timeline
+
+This example is invented to show the link pattern. Do not save these sample facts as user memories. Each sentence is one fact. Arrows show link direction; dates show when events happened, not when a fact was saved.
+
+```text
+"User profile: Mira Chen is an architect." 
+  ├─ EXTENDS → "Mira Chen joined Northbank Studio on 3 March 2021." 
+  │    └─ EXTENDS → "Mira Chen became a project lead at Northbank Studio on 1 July 2022." 
+  │         └─ UPDATES → "Mira Chen became a design director at Northbank Studio on 15 January 2024." 
+  ├─ EXTENDS → "Mira Chen lived in Wellington from 2020." 
+  │    └─ UPDATES → "Mira Chen moved to Melbourne on 8 September 2023." 
+  │         └─ SUPPORTS ← "A rental agreement dated 8 September 2023 lists Mira Chen's Melbourne address." 
+  ├─ EXTENDS → "Mira Chen is married to Alex Rivera." 
+  │    ├─ EXTENDS → "Mira Chen and Alex Rivera have a child named Ren Chen-Rivera." 
+  │    └─ EXTENDS → "Alex Rivera is a landscape architect." 
+  ├─ EXTENDS → "Mira Chen and Alex Rivera have a child named Ren Chen-Rivera." 
+  │    └─ EXTENDS → "Ren Chen-Rivera started at Harbour Primary School in February 2025." 
+  └─ EXTENDS → "Mira Chen began a rail station renewal project on 10 February 2024." 
+       ├─ EXTENDS → "Mira Chen's rail station project uses reclaimed timber." 
+       └─ EXTENDS → "Mira Chen's rail station project received planning approval on 6 June 2024." 
+```
+
+If Mira later says that she moved to Melbourne on 8 September 2022, do not silently replace the 2023 fact. Keep the conflicting claims separate, link them with `CONTRADICTS`, and ask which date is correct if the task needs one current answer. If she confirms the correction, use the supported correction flow and preserve the real source and event ID.
+
+The child fact has two incoming `EXTENDS` links: one from the profile, because the child is part of Mira's family, and one from the marriage fact, because Alex is introduced there. This is appropriate only when both relationships are supported. Keep one child fact node; do not duplicate it to represent each parent. The example also shows how to keep statements small, connect details to the most specific parent, record event dates, and make a time-based change with an earlier-to-later `UPDATES` link.
+
 ## Capture facts
 
 1. Call the Memory skill for every user message. Pass the message text and the source reference when the harness provides one. Do not pass full tool results, passwords, tokens, or payment numbers.
@@ -71,6 +125,18 @@ Ren's one fact has two incoming `EXTENDS` links: one from Mira's profile and one
 7. If the model finds no supported facts to save or confirm, skip the save call. Do not force a save.
 8. Report failures plainly. A confirmed validation or rollback failure saves no facts or links. If a connection fails during commit, the result can be unknown; say that save is not confirmed and retry the same event ID. Do not claim success or no writes when the outcome is unknown.
 
+## Choose a parent before saving
+
+Every fact needs one parent, and that choice decides the shape of the graph. Decide it by asking what the new fact is a detail of, not what category it belongs to. This rule exists so that two runs over the same messages produce the same structure; without it, structure becomes a matter of taste and changes between batches.
+
+- Link to the most specific existing fact that already states the subject and topic. A fact about a daughter's school report belongs under that daughter's existing school fact, not under the profile and not under a new family node.
+- Create a new chain root only when no existing fact covers the subject at all. A root is a real subject: a person, an employer, a place, or a certification. Do not create a root for a theme, a domain, or a group of related facts, because a theme node is a hub and every fact routed through it loses its specific parent.
+- Do not link a detail directly to the profile when a more specific fact exists. The profile starts a chain; it is not the parent of every fact. A graph of hundreds of profile links is a star, not a narrative.
+- Prefer continuing an existing chain over starting a parallel one. If two facts describe the same subject over time, link them with `UPDATES` rather than hanging both off a common parent.
+- When two parents are genuinely supported, link both and say why in the evidence. Do not pick one merely to avoid a second link.
+
+Every link must carry evidence that states the relationship between those two specific facts. Do not write a template such as "general fact extends previous fact" or "isolated node linked to a related fact", or any wording that would fit a different pair equally well. Evidence that could describe another pair is not evidence.
+
 ## Commands
 
 Run the scripts with `uv` on every operating system. The command interface is the same on Windows, macOS, and Linux.
@@ -80,7 +146,9 @@ uv run --script scripts/memory.py status
 uv run --script scripts/memory.py save_nodes --input payload.json
 uv run --script scripts/memory.py link_nodes --input links.json
 uv run --script scripts/memory.py insert_node --input insert.json
+uv run --script scripts/memory.py graph_health --profile-id PROFILE_ID
 uv run --script scripts/memory.py remove_links --relation-type TYPE
+uv run --script scripts/memory.py remove_links --relation-type EXTENDS --endpoint incoming --anchor NODE_ID
 uv run --script scripts/memory.py find --query "text" --limit 10
 uv run --script scripts/memory.py search_context --query "text" --limit 10
 uv run --script scripts/memory.py search_context --query "text" --limit 10 --depth 2 --min-score 0.8
@@ -215,6 +283,12 @@ Embedding errors distinguish access denial (HTTP 401/403), missing endpoint or m
 Create a link only when the facts support one of the five allowed meanings.
 
 Use `uv run --script scripts/memory.py remove_links --relation-type TYPE` to remove existing fact links of one selected type. The type is required. Without node IDs, this removes that type across all nodes. Add `--node-id A --node-id B` to remove that type only between the selected nodes, in either direction. Both endpoints must belong to the supplied set. Supply at least two distinct node IDs; an empty or invalid set does not select all nodes. It keeps memories, sources, node status, event markers, and other link types. Removing an `UPDATES` link does not reactivate its target. The function returns a removed count and needs no embedding service. Repeating it returns zero when no matching links remain.
+
+Use `--endpoint incoming` or `--endpoint outgoing` with `--anchor NODE_ID` to remove links at one end of an anchor without constraining the other end. `--endpoint incoming --anchor NODE_ID` removes only links arriving at that node; `--endpoint outgoing --anchor NODE_ID` removes only links leaving it. Repeat `--anchor` for several anchors, and combine with `--node-id` to narrow the far end as well. `--endpoint` never widens a selection to the whole graph on its own, and an endpoint selection with no anchor is rejected.
+
+**Removing links can disconnect the graph, and this command does not check that.** Before cutting at the profile, read `profile_out_degree` and `profile_has_outgoing` from `graph_health`. Removing every link arriving at a profile that has no outgoing links leaves the profile attached to nothing, and every other fact becomes unreachable from it; the removal still reports success because each fact remains reachable in the undirected sense. Check the anchor's outgoing links first, and confirm the anchor keeps at least one path into the graph, then re-run `graph_health` afterwards and report any new `unreachable_from_profile` entries.
+
+`delete` also removes links silently: it deletes every link attached to the node and returns only `{"status": "deleted"}`. A node with several links can therefore become the last reachable copy of information, and deleted nodes disappear from `export` entirely, leaving no record of what was removed. Read the node's links before deleting it, and save a fresh `export` if the deletion is irreversible.
 
 
 Normal `find` results show the active embedding as `vector`, without internal `vector_gen_*` properties. Context search omits vector arrays. Internal version properties and raw exports retain old vectors so model changes can complete safely. The fact-text format uses embedding template 2. If `status` reports an old template or capture returns `reembed_required`, follow the supported [rebuild steps](references/setup.md#fact-text-upgrade) before capture; do not delete old vectors or edit database fields directly.

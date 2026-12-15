@@ -22,7 +22,7 @@ For every user message:
 
 - The skill cannot start itself. The harness must follow this instruction in order.
 - The skill receives only what the harness passes. Hidden events and events the harness does not pass cannot be captured.
-- If this harness does not expose a source reference, omit the optional source URI and report the gap. If the harness name or conversation ID is missing, skip capture and report the gap.
+- If this harness does not expose a source reference, omit the optional source URI. The harness name is required. If the harness does not expose a conversation ID, leave it empty and continue capture.
 - `search_context` returns unique node IDs with origin roles, sources, and relation direction. Parent traversal keeps upward and downward frontiers separate and makes no special profile check. Model/harness instructions still control when commands run and how context is compacted.
 
 

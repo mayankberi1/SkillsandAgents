@@ -2086,7 +2086,7 @@ def test_remove_links_cli_reuses_store_without_embeddings(monkeypatch, capsys):
     monkeypatch.setattr(memory, "_embed", embed)
     assert memory.main(["remove_links", "--relation-type", "SUPPORTS"]) == 0
     assert json.loads(capsys.readouterr().out)["removed"] == 5
-    store.remove_links.assert_called_once_with("SUPPORTS", None)
+    store.remove_links.assert_called_once_with("SUPPORTS", None, None, None)
     store.close.assert_called_once()
     embed.assert_not_called()
 
@@ -2146,8 +2146,107 @@ def test_remove_links_cli_forwards_selected_nodes(monkeypatch, capsys):
         )
         == 0
     )
-    store.remove_links.assert_called_once_with("EXTENDS", ["a", "b"])
+    store.remove_links.assert_called_once_with("EXTENDS", ["a", "b"], None, None)
     assert json.loads(capsys.readouterr().out)["removed"] == 1
+
+
+@pytest.mark.parametrize("endpoint", ["incoming", "outgoing"])
+def test_endpoint_selection_anchors_one_end_only(endpoint):
+    driver = Driver(removed_count=3)
+    result = graph.MemoryStore(driver).remove_links(
+        "EXTENDS", endpoint=endpoint, anchors=["profile"]
+    )
+    assert result == {"status": "removed", "removed": 3}
+    query, params = driver.committed[-1]
+    assert "DELETE r" in query and "SET" not in query and "DELETE n" not in query
+    assert params["anchor_ids"] == ["profile"]
+    if endpoint == "outgoing":
+        assert "a.node_id IN $anchor_ids" in query
+    else:
+        assert "b.node_id IN $anchor_ids" in query
+
+
+def test_endpoint_selection_does_not_constrain_the_far_end():
+    driver = Driver(removed_count=2)
+    graph.MemoryStore(driver).remove_links(
+        "EXTENDS", endpoint="incoming", anchors=["profile"]
+    )
+    query, params = driver.committed[-1]
+    # The far end must not be forced into a node list, otherwise the child's
+    # other links would be deleted along with the profile link.
+    assert "a.node_id IN $node_ids" in query
+    assert params["node_ids"] is None
+
+
+@pytest.mark.parametrize(
+    "anchors", [[], "profile", ["", "a"], ["a", "a"], [["a"]]], ids=str
+)
+def test_endpoint_without_usable_anchor_never_broadens_to_all(anchors):
+    driver = Driver()
+    with pytest.raises(common.MemoryError):
+        graph.MemoryStore(driver).remove_links("EXTENDS", anchors=anchors)
+    assert driver.committed == []
+
+
+def test_anchors_without_endpoint_still_selects_by_both_endpoints():
+    driver = Driver(removed_count=2)
+    graph.MemoryStore(driver).remove_links("EXTENDS", ["a", "b"], None, ["a"])
+    query, params = driver.committed[-1]
+    assert "a.node_id IN $anchor_ids" not in query
+    assert "a.node_id IN $node_ids AND b.node_id IN $node_ids" in query
+
+
+@pytest.mark.parametrize("endpoint", ["", "INCOMING", "both", 1, ["incoming"]])
+def test_invalid_endpoint_is_rejected(endpoint):
+    driver = Driver()
+    with pytest.raises(common.MemoryError):
+        graph.MemoryStore(driver).remove_links(
+            "EXTENDS", endpoint=endpoint, anchors=["a"]
+        )
+    assert driver.committed == []
+
+
+def test_endpoint_still_rejects_bad_relation_type():
+    driver = Driver()
+    with pytest.raises(common.MemoryError):
+        graph.MemoryStore(driver).remove_links("UNKNOWN", anchors=["a"])
+    assert driver.committed == []
+
+
+def test_endpoint_can_narrow_within_anchors(monkeypatch):
+    driver = Driver(removed_count=1)
+    graph.MemoryStore(driver).remove_links(
+        "EXTENDS", ["a", "profile"], "outgoing", anchors=["a"]
+    )
+    query, params = driver.committed[-1]
+    assert "a.node_id IN $anchor_ids" in query
+    assert "b.node_id IN $node_ids" in query
+    assert params["node_ids"] == ["a", "profile"]
+
+
+def test_endpoint_cli_forwards_anchors(monkeypatch, capsys):
+    store = Mock()
+    store.remove_links.return_value = {"status": "removed", "removed": 4}
+    monkeypatch.setattr(memory, "_driver", Mock())
+    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
+    assert (
+        memory.main(
+            [
+                "remove_links",
+                "--relation-type",
+                "EXTENDS",
+                "--endpoint",
+                "incoming",
+                "--anchor",
+                "profile",
+            ]
+        )
+        == 0
+    )
+    store.remove_links.assert_called_once_with(
+        "EXTENDS", None, "incoming", ["profile"]
+    )
+    assert json.loads(capsys.readouterr().out)["removed"] == 4
 
 
 def test_status_reports_old_fact_template_needs_rebuild(monkeypatch):
@@ -2181,3 +2280,102 @@ def test_reembed_stages_current_template_and_preserves_old_config(monkeypatch):
     assert old["template_version"] == 1
     assert embed.call_args.args[0] == ["One fact"]
     store.close.assert_called_once()
+
+
+# graph_health checks use generated fixtures only; they do not prove live Neo4j behavior.
+def health_driver(nodes, edges):
+    """Build a fake driver whose read transaction returns the given graph."""
+    driver = MagicMock()
+    tx = Mock()
+
+    def run(query, **kwargs):
+        if "properties(n) AS node" in query and "type(r) IN" not in query:
+            return Result([{"node": {"node_id": n, "fact": f"Fact {n}."}} for n in nodes])
+        if "AS link" in query:
+            return Result(
+                [{"link": {"from_node": f, "to_node": t, "type": "EXTENDS"}} for f, t in edges]
+            )
+        return Result()
+
+    tx.run.side_effect = run
+    driver.session.return_value.__enter__.return_value.execute_read.side_effect = (
+        lambda callback: callback(tx)
+    )
+    return driver
+
+
+def test_graph_health_counts_nodes_links_and_components():
+    driver = health_driver(["p", "a", "b"], [("p", "a"), ("a", "b")])
+    report = graph.MemoryStore(driver).graph_health("p")
+    assert report["nodes"] == 3
+    assert report["links"] == 2
+    assert report["min_links_for_connectivity"] == 2
+    assert report["components"] == 1
+    assert report["isolated_nodes"] == []
+
+
+def test_graph_health_reports_isolated_nodes():
+    driver = health_driver(["p", "a", "lonely"], [("p", "a")])
+    report = graph.MemoryStore(driver).graph_health("p")
+    assert report["isolated_nodes"] == ["lonely"]
+    assert report["violations"]["isolated_nodes"] == 1
+
+
+def test_graph_health_separates_directed_from_undirected_reachability():
+    # p -> a, and c -> b. Undirected, the two pairs are separate components.
+    # Reversed link direction must not count as a path from the profile.
+    driver = health_driver(["p", "a", "c", "b"], [("p", "a"), ("c", "b")])
+    report = graph.MemoryStore(driver).graph_health("p")
+    assert report["reachable_from_profile"] == 1
+    assert report["components"] == 2
+    assert set(report["unreachable_from_profile"]) == {"c", "b"}
+
+
+def test_graph_health_flags_an_isolated_profile():
+    # A profile with no links at all is a violation, not a healthy graph.
+    driver = health_driver(["p", "a", "b"], [("a", "b")])
+    report = graph.MemoryStore(driver).graph_health("p")
+    assert report["profile_isolated"] is True
+    assert report["violations"]["profile_isolated"] is True
+    assert report["reachable_from_profile"] == 0
+
+
+def test_graph_health_flags_profile_with_no_outgoing_links():
+    # The failure mode that disconnected the live graph: children point at the
+    # profile but the profile points at nothing, so nothing is reachable.
+    driver = health_driver(["p", "a", "b"], [("a", "p"), ("b", "p")])
+    report = graph.MemoryStore(driver).graph_health("p")
+    assert report["profile_has_incoming"] is True
+    assert report["profile_has_outgoing"] is False
+    assert report["reachable_from_profile"] == 0
+
+
+def test_graph_health_handles_missing_profile_id():
+    driver = health_driver(["a", "b"], [("a", "b")])
+    report = graph.MemoryStore(driver).graph_health("not-a-node")
+    assert report["profile_found"] is False
+    assert report["violations"]["profile_missing"] is True
+
+
+def test_graph_health_ignores_links_to_deleted_nodes():
+    driver = health_driver(["p", "a"], [("p", "a")])
+    # Every live node is returned by the fixture, so no edge is dropped here.
+    report = graph.MemoryStore(driver).graph_health("p")
+    assert report["links"] == 1
+
+
+def test_graph_health_is_read_only():
+    driver = health_driver(["p", "a"], [("p", "a")])
+    session = driver.session.return_value.__enter__.return_value
+    graph.MemoryStore(driver).graph_health("p")
+    session.execute_write.assert_not_called()
+
+
+def test_graph_health_cli_forwards_profile_id(monkeypatch, capsys):
+    store = Mock()
+    store.graph_health.return_value = {"status": "ok", "nodes": 2}
+    monkeypatch.setattr(memory, "_driver", Mock())
+    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
+    assert memory.main(["graph_health", "--profile-id", "profile"]) == 0
+    store.graph_health.assert_called_once_with("profile")
+    assert json.loads(capsys.readouterr().out)["nodes"] == 2

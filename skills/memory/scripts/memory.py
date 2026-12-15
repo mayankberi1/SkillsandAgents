@@ -290,7 +290,14 @@ def cmd_store(args) -> dict:
     store = MemoryStore(_driver())
     try:
         if args.command == "remove_links":
-            return store.remove_links(args.relation_type, args.node_ids)
+            return store.remove_links(
+                args.relation_type,
+                args.node_ids,
+                getattr(args, "endpoint", None),
+                getattr(args, "anchors", None),
+            )
+        if args.command == "graph_health":
+            return store.graph_health(getattr(args, "profile_id", None))
         if args.command == "delete":
             store.delete(args.node_id)
             return {"status": "deleted"}
@@ -416,6 +423,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--depth", type=int)
     p.add_argument("--min-score", type=float)
     p.set_defaults(func=cmd_find)
+    p = sub.add_parser("graph_health")
+    p.add_argument(
+        "--profile-id",
+        help="Central profile node to measure directed reachability from.",
+    )
+    p.set_defaults(func=cmd_store)
     p = sub.add_parser("remove_links")
     p.add_argument("--relation-type", required=True)
     p.add_argument(
@@ -423,6 +436,17 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         dest="node_ids",
         help="Repeat for each node; omit to select all nodes.",
+    )
+    p.add_argument(
+        "--endpoint",
+        choices=["incoming", "outgoing"],
+        help="Select links arriving at, or leaving, an anchor node.",
+    )
+    p.add_argument(
+        "--anchor",
+        action="append",
+        dest="anchors",
+        help="Anchor node for an endpoint selection; repeat for each anchor.",
     )
     p.set_defaults(func=cmd_store)
     p = sub.add_parser("delete")
