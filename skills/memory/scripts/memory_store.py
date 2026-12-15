@@ -779,19 +779,6 @@ class MemoryStore:
         with self._session() as session:
             return session.execute_write(insert)
 
-    def backfill_fact_dates(self) -> dict:
-        def backfill(tx):
-            _lock(tx)
-            row = tx.run(
-                "MATCH (n:Memory) WHERE n.status IN ['active', 'superseded'] "
-                "AND n.fact_date IS NULL SET n.fact_date = '' "
-                "RETURN count(n) AS updated"
-            ).single()
-            return {"status": "updated", "updated": row["updated"]}
-
-        with self._session() as session:
-            return session.execute_write(backfill)
-
     def link_nodes(
         self, relations: list[ExistingRelationInput], harness: str, event_id: str
     ) -> dict:

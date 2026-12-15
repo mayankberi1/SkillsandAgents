@@ -55,12 +55,10 @@ def test_invalid_fact_dates_fail_validation(fact_date):
         graph.validate_fact(graph.FactInput("f1", "A dated fact.", fact_date=fact_date))
 
 
-def test_parser_registers_insert_and_backfill_commands():
+def test_parser_registers_insert_command():
     commands = memory.build_parser()._subparsers._group_actions[0].choices
     assert commands["insert_node"].get_default("func") == memory.cmd_insert_node
-    assert commands["backfill_fact_dates"].get_default("func") == (
-        memory.cmd_backfill_fact_dates
-    )
+    assert "backfill_fact_dates" not in commands
 
 
 def test_insert_command_rejects_bad_link_type_before_embedding(monkeypatch):
@@ -115,19 +113,6 @@ def test_insert_command_passes_validated_fact_and_vector(monkeypatch):
     call = store.insert_node.call_args.kwargs
     assert call["fact"].fact_date == "2024-05-03"
     assert call["vector"] == [1, 0]
-    store.close.assert_called_once()
-
-
-def test_backfill_command_calls_store_without_embedding(monkeypatch):
-    store = Mock()
-    store.backfill_fact_dates.return_value = {"status": "updated", "updated": 1}
-    monkeypatch.setattr(memory, "_driver", lambda: object())
-    monkeypatch.setattr(memory, "MemoryStore", lambda driver: store)
-    assert memory.cmd_backfill_fact_dates(SimpleNamespace()) == {
-        "status": "updated",
-        "updated": 1,
-    }
-    store.ensure_schema.assert_called_once()
     store.close.assert_called_once()
 
 
@@ -300,8 +285,6 @@ class Session:
                     return Result(driver.old_links)
                 if "RETURN s.source_ref AS source_ref" in query:
                     return Result([{"source_ref": "source"}])
-                if "AS updated" in query:
-                    return Result([{"updated": driver.updated_dates}])
                 if "startNode(r).node_id AS from_node_id" in query:
                     return Result(
                         driver.existing_links
@@ -388,7 +371,6 @@ class Driver:
         missing_dates=None,
         old_links=None,
         insert_removed_count=1,
-        updated_dates=0,
         legacy_nodes=None,
         removed_count=0,
     ):
@@ -404,7 +386,6 @@ class Driver:
         self.missing_dates = missing_dates or set()
         self.old_links = old_links or []
         self.insert_removed_count = insert_removed_count
-        self.updated_dates = updated_dates
         self.legacy_nodes = legacy_nodes or []
         self.removed_count = removed_count
         self.committed = []
@@ -501,15 +482,6 @@ def test_old_results_include_empty_fact_date():
         GEN,
     )
     assert result[0]["fact_date"] == ""
-
-
-def test_backfill_only_sets_missing_dates_on_current_facts():
-    driver = Driver(updated_dates=3)
-    result = graph.MemoryStore(driver).backfill_fact_dates()
-    assert result == {"status": "updated", "updated": 3}
-    query = driver.committed[-1][0]
-    assert "n.status IN ['active', 'superseded']" in query
-    assert "n.fact_date IS NULL SET n.fact_date = ''" in query
 
 
 @pytest.mark.parametrize("old_type", sorted(graph.LINK_TYPES))

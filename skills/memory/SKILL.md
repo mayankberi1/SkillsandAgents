@@ -80,7 +80,6 @@ uv run --script scripts/memory.py status
 uv run --script scripts/memory.py save_nodes --input payload.json
 uv run --script scripts/memory.py link_nodes --input links.json
 uv run --script scripts/memory.py insert_node --input insert.json
-uv run --script scripts/memory.py backfill_fact_dates
 uv run --script scripts/memory.py remove_links --relation-type TYPE
 uv run --script scripts/memory.py find --query "text" --limit 10
 uv run --script scripts/memory.py search_context --query "text" --limit 10
@@ -126,7 +125,7 @@ When setup is missing, pause the memory operation and follow the confirmed setup
 
 `correct` accepts the same payload with one fact, no supplied relations, and an added `node_id` for the old node. Keep the real source and a stable event ID for each correction.
 
-Every fact input has `fact_date`. It is the date the fact happened. Use an ISO 8601 date or date-time, or `""` if unknown. `created_on` remains the save time. A known date can fill an empty date on a reused fact. If both dates are known and differ, the save fails with a fact-date conflict; do not overwrite the old date. Run `uv run --script scripts/memory.py backfill_fact_dates` after upgrading an existing database. It sets only missing dates on active and superseded facts to `""`; it does not infer dates or alter deleted markers, vectors, sources, links, or status.
+Every fact input has `fact_date`. It is the date the fact happened. Use an ISO 8601 date or date-time, or `""` if unknown. `created_on` remains the save time. A known date can fill an empty date on a reused fact. If both dates are known and differ, the save fails with a fact-date conflict; do not overwrite the old date. Since older facts may lack this field, reads and exports show `""` for those facts. Rebuild memory to replace old records with facts that include `fact_date`.
 
 `fact_key` is unique inside one request. Each capture relation supplies either two fact keys from this request or one fact key and `relation_with`, a saved node ID. One pair may appear only once per request; a duplicate or reversed copy rejects the request before embedding. `fact` is the complete claim that is stored and embedded. Who/what/when/why/how are guidance, not new record fields. A source must include a harness name and conversation ID. If these are unavailable, report the gap and skip capture; do not invent a source.
 

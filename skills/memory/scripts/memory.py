@@ -257,15 +257,6 @@ def cmd_insert_node(args) -> dict:
         store.close()
 
 
-def cmd_backfill_fact_dates(args) -> dict:
-    store = MemoryStore(_driver())
-    try:
-        store.ensure_schema()
-        return store.backfill_fact_dates()
-    finally:
-        store.close()
-
-
 def cmd_find(args) -> dict:
     check_text(args.query, required=True)
     validate_search_options(
@@ -415,7 +406,6 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("insert_node")
     p.add_argument("--input", help="JSON file; defaults to standard input.")
     p.set_defaults(func=cmd_insert_node)
-    sub.add_parser("backfill_fact_dates").set_defaults(func=cmd_backfill_fact_dates)
     p = sub.add_parser("find")
     p.add_argument("--query", required=True)
     p.add_argument("--limit", type=int, default=10)
